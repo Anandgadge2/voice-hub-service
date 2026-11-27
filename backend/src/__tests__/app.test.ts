@@ -120,6 +120,7 @@ describe('Voice Hub Express App', () => {
     process.env.PLIVO_FROM_NUMBER = '+918012345678';
     process.env.ADMIN_API_KEY = 'vh_admin_test_key_1234';
     process.env.BASE_URL = 'https://voice.example.com';
+    process.env.CORS_ORIGINS = 'http://localhost:3000,https://voice-frontend-pugarch.vercel.app/';
     process.env.NODE_ENV = 'test';
     process.env.SKIP_PLIVO_SIGNATURE = 'true';
     resetEnvCache();
@@ -283,5 +284,27 @@ describe('Voice Hub Express App', () => {
     });
     expect(ok.status).toBe(200);
     expect(ok.data).toHaveProperty('totalCalls');
+  });
+
+  it('CORS allows configured Vercel origin and rejects unknown origins', async () => {
+    const allowedOrigin = 'https://voice-frontend-pugarch.vercel.app';
+    const preflight = await axios.options(`${baseUrl}/api/admin/stats`, {
+      headers: {
+        Origin: allowedOrigin,
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': 'Content-Type,x-admin-key',
+      },
+      validateStatus: () => true,
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe(allowedOrigin);
+    expect(preflight.headers['access-control-allow-credentials']).toBe('true');
+
+    const disallowed = await axios.get(`${baseUrl}/health`, {
+      headers: { Origin: 'https://evil.example.com' },
+      validateStatus: () => true,
+    });
+    expect(disallowed.status).toBe(200);
+    expect(disallowed.headers['access-control-allow-origin']).toBeUndefined();
   });
 });

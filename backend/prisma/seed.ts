@@ -92,7 +92,8 @@ async function main(): Promise<void> {
     adminApiKey:
       process.env.ADMIN_API_KEY || 'vh_admin_dbaafadc83569337a3aaeb987aea5551a7d6b3d76a575f6e',
     baseUrl: process.env.BASE_URL || 'https://occupancy-rambling-chivalry.ngrok-free.dev',
-    corsOrigins: process.env.CORS_ORIGINS || 'http://localhost:3000',
+    corsOrigins:
+      process.env.CORS_ORIGINS || 'http://localhost:3000,https://voice-frontend-pugarch.vercel.app',
     storageProvider: process.env.STORAGE_PROVIDER || 'cloudinary',
     cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME || 'angjrtu9',
     cloudinaryApiKey: process.env.CLOUDINARY_API_KEY || '213265731754676',

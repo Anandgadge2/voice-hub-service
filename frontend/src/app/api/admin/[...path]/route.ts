@@ -1,10 +1,16 @@
 import axios from 'axios';
 import { NextRequest, NextResponse } from 'next/server';
 
-const BACKEND_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080').replace(
-  /\/+$/,
-  ''
-);
+export const dynamic = 'force-dynamic';
+
+function getBackendBaseUrl(): string {
+  const raw =
+    process.env.API_BASE_URL ||
+    process.env.BACKEND_URL ||
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    'http://localhost:8080';
+  return raw.replace(/\/+$/, '');
+}
 
 async function proxyRequest(
   request: NextRequest,
@@ -13,7 +19,7 @@ async function proxyRequest(
   const { path } = await context.params;
   const targetPath = path.join('/');
   const search = request.nextUrl.search;
-  const targetUrl = `${BACKEND_BASE_URL}/api/admin/${targetPath}${search}`;
+  const targetUrl = `${getBackendBaseUrl()}/api/admin/${targetPath}${search}`;
 
   const adminApiKey = process.env.ADMIN_API_KEY;
   if (!adminApiKey) {
@@ -48,6 +54,16 @@ async function proxyRequest(
       validateStatus: () => true,
     });
 
+    if (typeof response.data !== 'object' || response.data === null) {
+      return NextResponse.json(
+        {
+          error: 'BAD_GATEWAY',
+          message: `Backend returned non-JSON response (HTTP ${response.status})`,
+        },
+        { status: response.status >= 500 ? 502 : response.status }
+      );
+    }
+
     return NextResponse.json(response.data, { status: response.status });
   } catch (error: unknown) {
     const message = axios.isAxiosError(error)
@@ -72,6 +88,20 @@ export async function POST(
 }
 
 export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ path: string[] }> }
+): Promise<NextResponse> {
+  return proxyRequest(request, context);
+}
+
+export async function PUT(
+  request: NextRequest,
+  context: { params: Promise<{ path: string[] }> }
+): Promise<NextResponse> {
+  return proxyRequest(request, context);
+}
+
+export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> }
 ): Promise<NextResponse> {

@@ -10,35 +10,68 @@ import { callRouter } from './routes/call.routes';
 import { plivoRouter } from './routes/plivo.routes';
 import { getRuntimeSettings } from './services/settings.service';
 
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+function isOriginAllowed(requestOrigin: string | undefined, allowedOrigins: string[]): boolean {
+  if (!requestOrigin) {
+    return true;
+  }
+
+  const normalizedRequest = normalizeOrigin(requestOrigin);
+  if (allowedOrigins.includes('*')) {
+    return true;
+  }
+
+  return allowedOrigins.some((pattern) => {
+    if (pattern === normalizedRequest) {
+      return true;
+    }
+    if (pattern.includes('*')) {
+      const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^.]+');
+      return new RegExp(`^${escaped}$`).test(normalizedRequest);
+    }
+    return false;
+  });
+}
+
 export function createApp(): express.Express {
   const app = express();
   const env = getEnv();
 
   app.set('trust proxy', 1);
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
   app.use(
     cors((req, callback) => {
       void getRuntimeSettings()
         .then((settings) => {
-          const allowedOrigins = settings.corsOrigins
-            .split(',')
-            .map((origin) => origin.trim())
-            .filter(Boolean);
+          const allowedOrigins = Array.from(
+            new Set(
+              `${settings.corsOrigins},${env.CORS_ORIGINS}`
+                .split(',')
+                .map(normalizeOrigin)
+                .filter(Boolean)
+            )
+          );
           const requestOrigin = req.header('Origin');
-          const allowed =
-            !requestOrigin ||
-            allowedOrigins.includes('*') ||
-            allowedOrigins.includes(requestOrigin);
+          const allowed = isOriginAllowed(requestOrigin, allowedOrigins);
 
           callback(null, {
             origin: allowed,
+            credentials: true,
             methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-            allowedHeaders: ['Content-Type', 'x-api-key', 'x-admin-key'],
+            allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-admin-key'],
+            optionsSuccessStatus: 204,
           });
         })
         .catch(() => {
-          callback(null, { origin: true });
+          callback(null, { origin: true, credentials: true });
         });
     })
   );

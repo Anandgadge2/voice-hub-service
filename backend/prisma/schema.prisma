@@ -82,7 +82,7 @@ model SystemConfig {
   skipPlivoSignature  Boolean  @default(true)
   adminApiKey         String   @default("")
   baseUrl             String   @default("http://localhost:8080")
-  corsOrigins         String   @default("http://localhost:3000")
+  corsOrigins         String   @default("http://localhost:3000,https://voice-frontend-pugarch.vercel.app")
   storageProvider     String   @default("cloudinary")
   cloudinaryCloudName String   @default("")
   cloudinaryApiKey    String   @default("")
