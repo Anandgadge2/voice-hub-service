@@ -1,11 +1,17 @@
-import { CallStatus } from '@prisma/client';
+import { CallStatus, type Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { adminAuth } from '../middleware/adminAuth';
-import { generatePortalApiKey, getAdminStats, listAdminCalls } from '../services/admin.service';
+import {
+  generatePortalApiKey,
+  generatePortalCallbackSecret,
+  getAdminStats,
+  listAdminCalls,
+} from '../services/admin.service';
 import { initiateCall } from '../services/call.service';
 import { dispatchCallback } from '../services/callback.service';
+import { renderScriptTemplate } from '../services/plivo.service';
 import { dtmfActionsArraySchema, findDtmfRule, voiceSchema } from '../types/portal';
 import { AppError, asyncHandler } from '../utils/errors';
 import { phoneSchema } from '../utils/phone';
@@ -36,6 +42,7 @@ const createPortalSchema = z.object({
   defaultVoice: voiceSchema.optional().default('Polly.Aditi'),
   defaultScript: z.string().trim().max(1500).optional().nullable(),
   dtmfActions: dtmfActionsArraySchema.optional().default([]),
+  fallbackOnMissed: z.boolean().optional().default(true),
   isActive: z.boolean().optional().default(true),
 });
 
@@ -52,8 +59,10 @@ const updatePortalSchema = z.object({
   defaultVoice: voiceSchema.optional(),
   defaultScript: z.string().trim().max(1500).optional().nullable(),
   dtmfActions: dtmfActionsArraySchema.optional(),
+  fallbackOnMissed: z.boolean().optional(),
   isActive: z.boolean().optional(),
   rotateKey: z.boolean().optional(),
+  rotateCallbackSecret: z.boolean().optional(),
 });
 
 const testCallSchema = z.object({
@@ -62,6 +71,8 @@ const testCallSchema = z.object({
   message: z.string().trim().min(5).max(1500),
   language: z.string().trim().min(2).max(16).optional(),
   voice: voiceSchema.optional(),
+  variables: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+  metadata: z.record(z.unknown()).optional(),
   referenceId: z.string().trim().min(1).max(128).default(`test-${Date.now()}`),
   callbackUrl: z.string().trim().url('Valid callbackUrl is required'),
 });
@@ -124,7 +135,9 @@ adminRouter.post(
     const nextAttempt = callLog._count.webhookDeliveries + 1;
     const matchedRule = findDtmfRule(callLog.portal?.dtmfActions, callLog.digitPressed);
     const delivery = await dispatchCallback(callLog, nextAttempt, {
+      event: callLog.digitPressed ? 'call.dtmf' : 'call.missed',
       portalName: callLog.portal?.name,
+      callbackSecret: (callLog.portal as { callbackSecret?: string | null } | null)?.callbackSecret,
       matchedRule,
     });
     res.status(200).json(delivery);
@@ -152,11 +165,13 @@ adminRouter.post(
       data: {
         name: input.name.toLowerCase(),
         apiKey: generatePortalApiKey(input.name),
+        callbackSecret: generatePortalCallbackSecret(),
         defaultCallbackUrl: input.defaultCallbackUrl ?? null,
         defaultLanguage: input.defaultLanguage,
         defaultVoice: input.defaultVoice,
         defaultScript: input.defaultScript ?? null,
-        dtmfActions: input.dtmfActions,
+        dtmfActions: input.dtmfActions as unknown as Prisma.InputJsonValue,
+        fallbackOnMissed: input.fallbackOnMissed,
         isActive: input.isActive,
       },
       include: { _count: { select: { callLogs: true } } },
@@ -188,9 +203,18 @@ adminRouter.patch(
         defaultVoice: input.defaultVoice,
         defaultScript:
           input.defaultScript === undefined ? undefined : input.defaultScript || null,
-        dtmfActions: input.dtmfActions,
+        dtmfActions:
+          input.dtmfActions === undefined
+            ? undefined
+            : (input.dtmfActions as unknown as Prisma.InputJsonValue),
+        fallbackOnMissed: input.fallbackOnMissed,
         isActive: input.isActive,
         apiKey: input.rotateKey ? generatePortalApiKey(input.name ?? existing.name) : undefined,
+        callbackSecret: input.rotateCallbackSecret
+          ? generatePortalCallbackSecret()
+          : !existing.callbackSecret
+            ? generatePortalCallbackSecret()
+            : undefined,
       },
       include: { _count: { select: { callLogs: true } } },
     });
@@ -211,12 +235,18 @@ adminRouter.post(
       throw new AppError('Selected portal is inactive', 400, 'PORTAL_INACTIVE');
     }
 
+    const renderedMessage = input.variables
+      ? renderScriptTemplate(input.message, input.variables)
+      : input.message;
+
     const { callLog } = await initiateCall({
       portalId: portal.id,
       phone: input.phone,
-      message: input.message,
+      message: renderedMessage,
       language: input.language ?? portal.defaultLanguage ?? 'en-IN',
       voice: input.voice ?? portal.defaultVoice,
+      variables: input.variables,
+      metadata: input.metadata,
       referenceId: input.referenceId,
       callbackUrl: input.callbackUrl,
     });

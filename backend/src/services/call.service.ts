@@ -1,4 +1,4 @@
-import { CallStatus } from '@prisma/client';
+import { CallStatus, type Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { createOutboundCall } from './plivo.service';
 import { AppError } from '../utils/errors';
@@ -26,6 +26,8 @@ export interface InitiateCallPayload {
   message: string;
   language: string;
   voice?: string;
+  variables?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
   referenceId: string;
   callbackUrl: string;
   idempotencyKey?: string;
@@ -56,6 +58,9 @@ export async function initiateCall(payload: InitiateCallPayload) {
       phone: payload.phone,
       message: payload.message,
       language: payload.language,
+      voice: payload.voice ?? null,
+      variables: (payload.variables as Prisma.InputJsonValue | undefined) ?? undefined,
+      metadata: (payload.metadata as Prisma.InputJsonValue | undefined) ?? undefined,
       callbackUrl: payload.callbackUrl,
       status: CallStatus.QUEUED,
     },

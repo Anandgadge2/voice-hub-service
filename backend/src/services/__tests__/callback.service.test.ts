@@ -2,7 +2,7 @@ import { CallStatus, type CallLog } from '@prisma/client';
 import axios from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../../config/prisma';
-import { dispatchCallback } from '../callback.service';
+import { dispatchCallback, signCallbackBody } from '../callback.service';
 
 vi.mock('axios', () => {
   return {
@@ -30,6 +30,9 @@ describe('callback.service', () => {
     phone: '+919876543210',
     message: 'Test message',
     language: 'en-IN',
+    voice: 'Polly.Aditi',
+    variables: { citizenName: 'Prabhu Das' },
+    metadata: { companyId: 'comp-1' },
     callbackUrl: 'https://portal.example.com/api/voice-callback',
     plivoRequestUuid: 'req-123',
     plivoCallUuid: 'call-123',
@@ -64,7 +67,20 @@ describe('callback.service', () => {
       createdAt: new Date(),
     });
 
-    const delivery = await dispatchCallback(sampleCallLog, 1);
+    const delivery = await dispatchCallback(sampleCallLog, 1, {
+      portalName: 'grievance',
+      callbackSecret: 'vh_whsec_test_secret',
+      matchedRule: {
+        digit: '1',
+        label: 'Acknowledge & Resend',
+        actionType: 'WHATSAPP_DISPATCH',
+        actionKey: 'ack_resend',
+        spokenReply: 'Thank you.',
+        targetUrl: '',
+        callbackPayload: { acknowledge: true },
+        fireWebhook: true,
+      },
+    });
 
     expect(axios.post).toHaveBeenCalledWith(
       sampleCallLog.callbackUrl,
@@ -73,8 +89,22 @@ describe('callback.service', () => {
         callId: sampleCallLog.id,
         referenceId: sampleCallLog.referenceId,
         digitPressed: '1',
+        actionKey: 'ack_resend',
+        actionPayload: { acknowledge: true },
+        metadata: { companyId: 'comp-1' },
       }),
-      expect.objectContaining({ timeout: 5000 })
+      expect.objectContaining({
+        timeout: 5000,
+        headers: expect.objectContaining({
+          'X-VoiceHub-Signature': expect.stringMatching(/^sha256=[a-f0-9]{64}$/),
+        }),
+      })
+    );
+    const postedHeaders = vi.mocked(axios.post).mock.calls[0]?.[2]?.headers as Record<string, string>;
+    const transformReq = vi.mocked(axios.post).mock.calls[0]?.[2]?.transformRequest as Array<() => string>;
+    const rawBody = transformReq[0]();
+    expect(postedHeaders['X-VoiceHub-Signature']).toBe(
+      signCallbackBody(rawBody, 'vh_whsec_test_secret')
     );
     expect(prisma.webhookDelivery.create).toHaveBeenCalledWith(
       expect.objectContaining({

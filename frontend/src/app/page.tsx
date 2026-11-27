@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  Activity,
   ArrowUpRight,
   BarChart3,
   Hash,
@@ -10,6 +11,7 @@ import {
   PhoneCall,
   PhoneIncoming,
   RefreshCw,
+  Webhook,
 } from 'lucide-react';
 import { CallDrawer } from '@/components/CallDrawer';
 import { KpiCard } from '@/components/KpiCard';
@@ -22,10 +24,19 @@ import {
   type CallLogItem,
 } from '@/lib/api';
 
+const STATUS_COLORS: Record<string, string> = {
+  COMPLETED: 'bg-emerald-500',
+  ANSWERED: 'bg-indigo-500',
+  QUEUED: 'bg-sky-400',
+  NO_ANSWER: 'bg-amber-400',
+  FAILED: 'bg-rose-500',
+};
+
 export default function OverviewPage() {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [recentCalls, setRecentCalls] = useState<CallLogItem[]>([]);
   const [selectedCall, setSelectedCall] = useState<CallLogItem | null>(null);
+  const [hoveredDay, setHoveredDay] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +75,21 @@ export default function OverviewPage() {
     }
   };
 
+  const dailyTrend = stats?.dailyTrend ?? [];
+  const maxDailyCalls = Math.max(1, ...dailyTrend.map((d) => d.totalCalls));
+  const activeDay =
+    dailyTrend.find((d) => d.date === hoveredDay) ??
+    dailyTrend[dailyTrend.length - 1] ??
+    null;
+
+  const statusBreakdown = stats?.statusBreakdown ?? [];
+  const totalStatusCount = Math.max(
+    1,
+    statusBreakdown.reduce((acc, s) => acc + s.count, 0)
+  );
+  const digitBreakdown = stats?.digitBreakdown ?? [];
+  const maxDigitCount = Math.max(1, ...digitBreakdown.map((d) => d.count));
+
   const maxPortalCalls = Math.max(
     1,
     ...(stats?.portalBreakdown.map((p) => p.totalCalls) ?? [1])
@@ -73,9 +99,11 @@ export default function OverviewPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Overview</h1>
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+            Overview &amp; Voice Analytics
+          </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Real-time Plivo outbound voice telemetry across connected portals
+            Real-time Plivo outbound telemetry, keypad conversions, and webhook delivery health
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -104,31 +132,190 @@ export default function OverviewPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <KpiCard
           label="Total Calls"
           value={stats ? String(stats.totalCalls) : '—'}
-          hint={stats ? `${stats.totalMinutes} total billed minutes` : 'Loading...'}
+          hint={stats ? `${stats.totalMinutes} billed min` : 'Loading...'}
           icon={<PhoneCall className="w-4 h-4" />}
         />
         <KpiCard
-          label="Answer Rate %"
+          label="Answer Rate"
           value={stats ? `${stats.answerRatePct}%` : '—'}
-          hint={stats ? `${stats.answeredCalls} answered calls` : 'Loading...'}
+          hint={stats ? `${stats.answeredCalls} answered` : 'Loading...'}
           icon={<PhoneIncoming className="w-4 h-4" />}
         />
         <KpiCard
-          label="Keypad Action %"
+          label="Keypad Conversion"
           value={stats ? `${stats.keypadActionPct}%` : '—'}
-          hint={stats ? `${stats.dtmfCalls} DTMF responses captured` : 'Loading...'}
+          hint={stats ? `${stats.dtmfCalls} DTMF clicks` : 'Loading...'}
           icon={<Hash className="w-4 h-4" />}
         />
         <KpiCard
-          label="Est. Cost ₹"
+          label="Webhook Success"
+          value={stats?.webhookStats ? `${stats.webhookStats.successRatePct}%` : '—'}
+          hint={
+            stats?.webhookStats
+              ? `${stats.webhookStats.successDeliveries}/${stats.webhookStats.totalDeliveries} delivered`
+              : 'Loading...'
+          }
+          icon={<Webhook className="w-4 h-4" />}
+        />
+        <KpiCard
+          label="Est. Cost"
           value={stats ? `₹${stats.totalCostInr.toFixed(2)}` : '—'}
-          hint="₹0.38/min Plivo India rate"
+          hint="₹0.38/min Plivo India"
           icon={<IndianRupee className="w-4 h-4" />}
         />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <Activity className="w-4 h-4 text-indigo-600" />
+                14-Day Call &amp; Keypad Trend
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Hover a bar to inspect daily volume, answered calls, and DTMF clicks
+              </p>
+            </div>
+            {activeDay && (
+              <div className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-700">
+                <span className="font-semibold text-slate-900">{activeDay.date}</span> ·{' '}
+                {activeDay.totalCalls} calls · {activeDay.answeredCalls} ans ·{' '}
+                {activeDay.dtmfCalls} dtmf · ₹{activeDay.costInr.toFixed(2)}
+              </div>
+            )}
+          </div>
+
+          {dailyTrend.length ? (
+            <div className="pt-2">
+              <div className="h-44 flex items-end gap-1.5 border-b border-slate-200 pb-2">
+                {dailyTrend.map((day) => {
+                  const totalH = Math.round((day.totalCalls / maxDailyCalls) * 100);
+                  const ansH = Math.round((day.answeredCalls / maxDailyCalls) * 100);
+                  const dtmfH = Math.round((day.dtmfCalls / maxDailyCalls) * 100);
+                  const isHovered = hoveredDay === day.date;
+                  return (
+                    <div
+                      key={day.date}
+                      onMouseEnter={() => setHoveredDay(day.date)}
+                      onMouseLeave={() => setHoveredDay(null)}
+                      className={`flex-1 h-full flex flex-col justify-end items-center gap-1 rounded-t px-0.5 transition-colors cursor-pointer ${
+                        isHovered ? 'bg-indigo-50/70' : ''
+                      }`}
+                    >
+                      <div className="w-full h-full flex items-end justify-center gap-0.5">
+                        <div
+                          className="w-2.5 rounded-t bg-slate-200 transition-all"
+                          style={{ height: `${day.totalCalls > 0 ? Math.max(8, totalH) : 2}%` }}
+                          title={`Total: ${day.totalCalls}`}
+                        />
+                        <div
+                          className="w-2.5 rounded-t bg-indigo-500 transition-all"
+                          style={{ height: `${day.answeredCalls > 0 ? Math.max(8, ansH) : 0}%` }}
+                          title={`Answered: ${day.answeredCalls}`}
+                        />
+                        <div
+                          className="w-2.5 rounded-t bg-emerald-500 transition-all"
+                          style={{ height: `${day.dtmfCalls > 0 ? Math.max(8, dtmfH) : 0}%` }}
+                          title={`DTMF: ${day.dtmfCalls}`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pt-1.5">
+                <span>{dailyTrend[0]?.date.slice(5)}</span>
+                <div className="flex items-center gap-3 text-[11px] font-sans text-slate-500">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-xs bg-slate-300" /> Total
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-xs bg-indigo-500" /> Answered
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-xs bg-emerald-500" /> Keypad Click
+                  </span>
+                </div>
+                <span>{dailyTrend[dailyTrend.length - 1]?.date.slice(5)}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="h-44 flex items-center justify-center text-xs text-slate-400">
+              {loading ? 'Loading trend...' : 'No call history in the last 14 days.'}
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-900">Call Outcomes</span>
+              <span className="text-xs text-slate-400">{stats?.totalCalls ?? 0} total</span>
+            </div>
+            {statusBreakdown.length ? (
+              <>
+                <div className="h-3 w-full rounded-full overflow-hidden flex bg-slate-100">
+                  {statusBreakdown.map((item) => (
+                    <div
+                      key={item.status}
+                      className={STATUS_COLORS[item.status] ?? 'bg-slate-400'}
+                      style={{ width: `${(item.count / totalStatusCount) * 100}%` }}
+                      title={`${item.status}: ${item.count}`}
+                    />
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {statusBreakdown.map((item) => (
+                    <div
+                      key={item.status}
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px]"
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${STATUS_COLORS[item.status] ?? 'bg-slate-400'}`}
+                      />
+                      <span className="font-medium text-slate-700">{item.status}</span>
+                      <span className="font-mono text-slate-500">{item.count}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="text-xs text-slate-400">No outcome data yet.</div>
+            )}
+          </div>
+
+          <div className="pt-4 border-t border-slate-200 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-900">Keypad Click Distribution</span>
+              <span className="text-xs text-slate-400">DTMF Digits</span>
+            </div>
+            {digitBreakdown.length ? (
+              <div className="space-y-2">
+                {digitBreakdown.map((item) => (
+                  <div key={item.digit} className="flex items-center gap-2.5 text-xs">
+                    <span className="w-12 font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5 text-center">
+                      Key {item.digit}
+                    </span>
+                    <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-indigo-600"
+                        style={{ width: `${Math.max(8, (item.count / maxDigitCount) * 100)}%` }}
+                      />
+                    </div>
+                    <span className="w-8 text-right font-mono text-slate-600">{item.count}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-400">No keypad clicks captured yet.</div>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -138,7 +325,7 @@ export default function OverviewPage() {
               <BarChart3 className="w-4 h-4 text-indigo-600" />
               Portal Call Distribution
             </div>
-            <span className="text-xs text-slate-400">Volume & Answer Ratio</span>
+            <span className="text-xs text-slate-400">Volume &amp; Answer Ratio</span>
           </div>
           <div className="space-y-4">
             {stats?.portalBreakdown.length ? (

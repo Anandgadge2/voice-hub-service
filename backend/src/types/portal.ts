@@ -18,17 +18,22 @@ export const dtmfActionRuleSchema = z.object({
     .enum([
       'WHATSAPP_DISPATCH',
       'EMAIL_DISPATCH',
+      'SMS_DISPATCH',
       'CALLBACK_WEBHOOK',
       'ESCALATE',
       'OPT_OUT',
+      'REPEAT',
     ])
     .default('CALLBACK_WEBHOOK'),
+  actionKey: z.string().trim().max(64).optional().default(''),
   spokenReply: z
     .string()
     .trim()
     .min(2, 'Spoken reply is required')
     .max(500),
   targetUrl: z.string().trim().url().optional().or(z.literal('')).nullable(),
+  callbackPayload: z.record(z.unknown()).optional().nullable(),
+  fireWebhook: z.boolean().optional().default(true),
 });
 
 export type DtmfActionRule = z.infer<typeof dtmfActionRuleSchema>;

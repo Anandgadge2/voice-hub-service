@@ -20,11 +20,13 @@ model Portal {
   id                 String    @id @default(uuid()) @db.Uuid
   name               String    @unique
   apiKey             String    @unique
+  callbackSecret     String?
   defaultCallbackUrl String?
   defaultLanguage    String    @default("en-IN")
   defaultVoice       String    @default("Polly.Aditi")
   defaultScript      String?   @db.Text
   dtmfActions        Json      @default("[]")
+  fallbackOnMissed   Boolean   @default(true)
   isActive           Boolean   @default(true)
   createdAt          DateTime  @default(now())
   callLogs           CallLog[]
@@ -39,6 +41,9 @@ model CallLog {
   phone             String
   message           String            @db.Text
   language          String            @default("en-IN")
+  voice             String?
+  variables         Json?
+  metadata          Json?
   callbackUrl       String
   plivoRequestUuid  String?
   plivoCallUuid     String?

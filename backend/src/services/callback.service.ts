@@ -1,15 +1,20 @@
 import axios from 'axios';
+import crypto from 'node:crypto';
 import type { CallLog, Prisma, WebhookDelivery } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import type { DtmfActionRule } from '../types/portal';
 
+export type CallbackEventType = 'call.dtmf' | 'call.missed';
+
 export interface CallbackDispatchOptions {
+  event?: CallbackEventType;
   portalName?: string;
+  callbackSecret?: string | null;
   matchedRule?: DtmfActionRule;
 }
 
 export interface PortalCallbackPayload {
-  event: 'call.dtmf';
+  event: CallbackEventType;
   callId: string;
   referenceId: string;
   portalId: string;
@@ -18,17 +23,34 @@ export interface PortalCallbackPayload {
   digitPressed: string | null;
   actionType: string | null;
   actionLabel: string | null;
+  actionKey: string | null;
+  actionPayload: Record<string, unknown> | null;
+  variables: Record<string, unknown> | null;
+  metadata: Record<string, unknown> | null;
   status: string;
+  hangupCause: string | null;
   plivoCallUuid: string | null;
   timestamp: string;
+}
+
+export function signCallbackBody(rawBody: string, secret: string): string {
+  return `sha256=${crypto.createHmac('sha256', secret).update(rawBody).digest('hex')}`;
+}
+
+function asObjectRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
 }
 
 function buildPayload(
   callLog: CallLog,
   options?: CallbackDispatchOptions
 ): PortalCallbackPayload {
+  const event = options?.event ?? 'call.dtmf';
   return {
-    event: 'call.dtmf',
+    event,
     callId: callLog.id,
     referenceId: callLog.referenceId,
     portalId: callLog.portalId,
@@ -37,7 +59,12 @@ function buildPayload(
     digitPressed: callLog.digitPressed,
     actionType: options?.matchedRule?.actionType ?? null,
     actionLabel: options?.matchedRule?.label ?? null,
+    actionKey: options?.matchedRule?.actionKey?.trim() || null,
+    actionPayload: asObjectRecord(options?.matchedRule?.callbackPayload),
+    variables: asObjectRecord((callLog as CallLog & { variables?: unknown }).variables),
+    metadata: asObjectRecord((callLog as CallLog & { metadata?: unknown }).metadata),
     status: callLog.status,
+    hangupCause: callLog.hangupCause ?? null,
     plivoCallUuid: callLog.plivoCallUuid,
     timestamp: new Date().toISOString(),
   };
@@ -64,6 +91,16 @@ export async function dispatchCallback(
 ): Promise<WebhookDelivery> {
   const targetUrl = options?.matchedRule?.targetUrl?.trim() || callLog.callbackUrl;
   const payload = buildPayload(callLog, options);
+  const rawBody = JSON.stringify(payload);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-VoiceHub-Event': payload.event,
+    'X-VoiceHub-Call-Id': callLog.id,
+  };
+  if (options?.callbackSecret) {
+    headers['X-VoiceHub-Signature'] = signCallbackBody(rawBody, options.callbackSecret);
+  }
+
   let httpStatus: number | null = null;
   let responseBody: string | null = null;
   let success = false;
@@ -71,18 +108,15 @@ export async function dispatchCallback(
   try {
     const response = await axios.post(targetUrl, payload, {
       timeout: 5000,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-VoiceHub-Event': 'call.dtmf',
-        'X-VoiceHub-Call-Id': callLog.id,
-      },
+      headers,
+      transformRequest: [() => rawBody],
       validateStatus: () => true,
     });
     httpStatus = response.status;
     responseBody = stringifyResponseBody(response.data);
     success = response.status >= 200 && response.status < 300;
     console.log(
-      `[Callback] POST ${targetUrl} callId=${callLog.id} action=${payload.actionType ?? 'DEFAULT'} status=${httpStatus} success=${success}`
+      `[Callback] POST ${targetUrl} callId=${callLog.id} event=${payload.event} action=${payload.actionType ?? 'DEFAULT'} status=${httpStatus} success=${success}`
     );
   } catch (error: unknown) {
     if (axios.isAxiosError(error)) {

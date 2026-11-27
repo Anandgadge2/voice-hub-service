@@ -259,6 +259,22 @@ export default function PortalsPage() {
                         <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
                           {portal._count?.callLogs ?? 0} calls logged
                         </div>
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <span
+                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${
+                              portal.callbackSecret
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            {portal.callbackSecret ? 'HMAC Signed' : 'No Secret'}
+                          </span>
+                          {portal.fallbackOnMissed && (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                              Missed Fallback
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">

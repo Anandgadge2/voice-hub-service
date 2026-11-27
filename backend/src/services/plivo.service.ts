@@ -39,6 +39,24 @@ export function sanitizeSpeakText(text: string): string {
     .trim();
 }
 
+export function renderScriptTemplate(
+  template: string,
+  variables?: Record<string, unknown> | null
+): string {
+  if (!template) {
+    return '';
+  }
+  const safeVars = variables && typeof variables === 'object' ? variables : {};
+  const interpolated = template.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_match, key: string) => {
+    const val = safeVars[key];
+    if (val === undefined || val === null) {
+      return '';
+    }
+    return String(val).trim();
+  });
+  return sanitizeSpeakText(interpolated);
+}
+
 export function resolveTtsVoice(voice: string | undefined, defaultVoice: string): string | undefined {
   if (voice === 'DEFAULT') {
     return undefined;
@@ -81,13 +99,18 @@ export function buildAnswerXmlWithConfig(params: {
   voice?: string;
   baseUrl: string;
   defaultVoice: string;
+  promptPrefix?: string;
+  attempt?: number;
 }): string {
   const baseUrl = resolveEffectiveBaseUrl(params.baseUrl);
   const language = params.language || 'en-IN';
   const voice = resolveTtsVoice(params.voice, params.defaultVoice);
   const sanitizedMessage = sanitizeSpeakText(params.message);
+  const prefix = params.promptPrefix ? sanitizeSpeakText(params.promptPrefix) : '';
+  const fullPrompt = prefix ? `${prefix} ${sanitizedMessage}`.trim() : sanitizedMessage;
+  const attempt = params.attempt ?? 1;
 
-  const dtmfAction = `${baseUrl}/webhooks/plivo/dtmf?callId=${encodeURIComponent(params.callId)}${voice ? `&voice=${encodeURIComponent(voice)}` : ''}`;
+  const dtmfAction = `${baseUrl}/webhooks/plivo/dtmf?callId=${encodeURIComponent(params.callId)}${voice ? `&voice=${encodeURIComponent(voice)}` : ''}${attempt > 1 ? `&attempt=${attempt}` : ''}`;
 
   const response = plivo.Response() as unknown as PlivoResponseBuilder;
   const getInput = response.addGetInput({
@@ -101,7 +124,7 @@ export function buildAnswerXmlWithConfig(params: {
   });
 
   const speakAttrs = voice ? { language, voice } : { language };
-  getInput.addSpeak(sanitizedMessage, speakAttrs);
+  getInput.addSpeak(fullPrompt, speakAttrs);
   response.addSpeak('No input received. Goodbye.', speakAttrs);
 
   return response.toXML();
@@ -112,6 +135,8 @@ export async function buildAnswerXml(params: {
   message: string;
   language?: string;
   voice?: string;
+  promptPrefix?: string;
+  attempt?: number;
 }): Promise<string> {
   const settings = await getRuntimeSettings();
   return buildAnswerXmlWithConfig({

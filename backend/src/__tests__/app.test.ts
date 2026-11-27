@@ -10,17 +10,30 @@ const mockState = vi.hoisted(() => ({
     id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     name: 'grievance',
     apiKey: 'vh_live_grievance_test_key',
+    callbackSecret: 'vh_whsec_test_secret',
     defaultCallbackUrl: 'https://grievance.example.com/api/voice-callback',
     defaultLanguage: 'en-IN',
     defaultVoice: 'Polly.Aditi',
-    defaultScript: 'New grievance alert. Press 1 to acknowledge.',
+    defaultScript: 'New grievance from {{citizenName}}. Press 1 to acknowledge or 9 to repeat.',
+    fallbackOnMissed: true,
     dtmfActions: [
       {
         digit: '1',
         label: 'Send WhatsApp Details',
         actionType: 'WHATSAPP_DISPATCH',
+        actionKey: 'acknowledge_and_resend_whatsapp',
         spokenReply: 'Thank you. Grievance details have been sent to your WhatsApp.',
         targetUrl: '',
+        fireWebhook: true,
+      },
+      {
+        digit: '9',
+        label: 'Repeat',
+        actionType: 'REPEAT',
+        actionKey: 'repeat_prompt',
+        spokenReply: 'Repeating.',
+        targetUrl: '',
+        fireWebhook: false,
       },
     ],
     isActive: true,
@@ -34,6 +47,9 @@ const mockState = vi.hoisted(() => ({
     phone: '+919876543210',
     message: 'New grievance received from Prabhu Das',
     language: 'en-IN',
+    voice: 'Polly.Aditi',
+    variables: { citizenName: 'Prabhu Das' },
+    metadata: { companyId: 'comp-1' },
     callbackUrl: 'https://grievance.example.com/api/voice-callback',
     plivoRequestUuid: 'req-uuid-1',
     plivoCallUuid: null as string | null,
@@ -259,6 +275,21 @@ describe('Voice Hub Express App', () => {
       durationSec: 75,
       estimatedCostInr: 0.76,
     });
+
+    const repeatRes = await axios.post(
+      `${baseUrl}/webhooks/plivo/dtmf?callId=${mockState.callLog.id}`,
+      { Digits: '9', CallUUID: 'plivo-call-uuid-1' }
+    );
+    expect(repeatRes.status).toBe(200);
+    expect(repeatRes.data).toContain('<GetInput');
+
+    const invalidRes = await axios.post(
+      `${baseUrl}/webhooks/plivo/dtmf?callId=${mockState.callLog.id}`,
+      { Digits: '5', CallUUID: 'plivo-call-uuid-1' }
+    );
+    expect(invalidRes.status).toBe(200);
+    expect(invalidRes.data).toContain('Invalid selection.');
+    expect(invalidRes.data).toContain('<GetInput');
   });
 
   it('Plivo webhook requires signature in production even if SKIP_PLIVO_SIGNATURE=true', async () => {

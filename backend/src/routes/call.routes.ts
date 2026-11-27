@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { portalAuth } from '../middleware/portalAuth';
 import { initiateCall } from '../services/call.service';
+import { renderScriptTemplate } from '../services/plivo.service';
 import { voiceSchema } from '../types/portal';
 import { AppError, asyncHandler } from '../utils/errors';
 import { phoneSchema } from '../utils/phone';
@@ -12,6 +13,8 @@ const createCallSchema = z.object({
   message: z.string().trim().min(5, 'Message must be at least 5 characters').max(1500).optional(),
   language: z.string().trim().min(2).max(16).optional(),
   voice: voiceSchema.optional(),
+  variables: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+  metadata: z.record(z.unknown()).optional(),
   reference_id: z.string().trim().min(1, 'reference_id is required').max(128),
   callback_url: z.string().trim().url('callback_url must be a valid URL').optional(),
   idempotency_key: z.string().trim().min(1).max(128).optional(),
@@ -31,11 +34,23 @@ callRouter.post(
 
     const input = createCallSchema.parse(req.body);
     const resolvedCallbackUrl = input.callback_url ?? portal.defaultCallbackUrl;
-    const resolvedMessage = input.message ?? portal.defaultScript;
+    const rawMessage = input.message ?? portal.defaultScript;
 
-    if (!resolvedMessage || resolvedMessage.trim().length < 5) {
+    if (!rawMessage || rawMessage.trim().length < 5) {
       throw new AppError(
         'message is required when portal has no defaultScript',
+        400,
+        'MISSING_MESSAGE'
+      );
+    }
+
+    const resolvedMessage = input.variables
+      ? renderScriptTemplate(rawMessage, input.variables)
+      : rawMessage.trim();
+
+    if (resolvedMessage.length < 5) {
+      throw new AppError(
+        'Rendered script message must be at least 5 characters',
         400,
         'MISSING_MESSAGE'
       );
@@ -55,6 +70,8 @@ callRouter.post(
       message: resolvedMessage,
       language: input.language ?? portal.defaultLanguage ?? 'en-IN',
       voice: input.voice ?? portal.defaultVoice,
+      variables: input.variables,
+      metadata: input.metadata,
       referenceId: input.reference_id,
       callbackUrl: resolvedCallbackUrl,
       idempotencyKey: input.idempotency_key,

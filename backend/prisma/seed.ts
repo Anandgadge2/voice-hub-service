@@ -8,31 +8,52 @@ function generateApiKey(prefix: string): string {
   return `vh_live_${prefix}_${crypto.randomBytes(16).toString('hex')}`;
 }
 
+function generateCallbackSecret(): string {
+  return `vh_whsec_${crypto.randomBytes(24).toString('hex')}`;
+}
+
 async function main(): Promise<void> {
   const portals = [
     {
       name: 'grievance',
       apiKey: process.env.SEED_GRIEVANCE_API_KEY || generateApiKey('grievance'),
+      callbackSecret: process.env.SEED_GRIEVANCE_CALLBACK_SECRET || generateCallbackSecret(),
       defaultCallbackUrl:
-        process.env.SEED_GRIEVANCE_CALLBACK_URL || 'https://grievance.example.com/api/voice-callback',
+        process.env.SEED_GRIEVANCE_CALLBACK_URL || 'https://connect.pugarch.in/webhook/voice-hub',
       defaultLanguage: 'en-IN',
       defaultVoice: 'Polly.Aditi',
       defaultScript:
-        'New grievance received from Prabhu Das regarding Water Supply. Press 1 to acknowledge and receive details on WhatsApp, or press 2 to escalate.',
+        'Hello {{adminName}}. New {{departmentName}} grievance received from {{citizenName}}. Press 1 to acknowledge and receive details on WhatsApp. Press 2 to escalate to supervisor. Press 9 to repeat.',
+      fallbackOnMissed: true,
       dtmfActions: [
         {
           digit: '1',
-          label: 'Send Grievance Details on WhatsApp',
+          label: 'Acknowledge & Resend WhatsApp Details',
           actionType: 'WHATSAPP_DISPATCH',
+          actionKey: 'acknowledge_and_resend_whatsapp',
           spokenReply: 'Thank you. Grievance details have been sent to your WhatsApp.',
           targetUrl: '',
+          callbackPayload: { acknowledge: true, resendMedia: true },
+          fireWebhook: true,
         },
         {
           digit: '2',
           label: 'Escalate to Senior Officer',
           actionType: 'ESCALATE',
-          spokenReply: 'Thank you. This grievance has been marked for supervisor escalation.',
+          actionKey: 'escalate_supervisor',
+          spokenReply: 'Thank you. This grievance has been escalated to your supervisor.',
           targetUrl: '',
+          callbackPayload: { flagGrievance: true, notifySupervisors: true },
+          fireWebhook: true,
+        },
+        {
+          digit: '9',
+          label: 'Repeat Message',
+          actionType: 'REPEAT',
+          actionKey: 'repeat_prompt',
+          spokenReply: 'Repeating the message.',
+          targetUrl: '',
+          fireWebhook: false,
         },
       ],
       isActive: true,
@@ -40,27 +61,54 @@ async function main(): Promise<void> {
     {
       name: 'jsgsmile',
       apiKey: process.env.SEED_JSGSMILE_API_KEY || generateApiKey('jsgsmile'),
+      callbackSecret: process.env.SEED_JSGSMILE_CALLBACK_SECRET || generateCallbackSecret(),
       defaultCallbackUrl:
-        process.env.SEED_JSGSMILE_CALLBACK_URL || 'https://jsgsmile.example.com/api/voice-callback',
+        process.env.SEED_JSGSMILE_CALLBACK_URL || 'https://jsgsmile.in/api/v1/webhooks/voice-hub',
       defaultLanguage: 'en-IN',
       defaultVoice: 'Polly.Raveena',
       defaultScript:
-        'New procurement is published by Vedanta company for 100 light bulbs. To get more details and the link via email, press 1.',
+        'Hello {{sellerName}}. New {{methodStr}} opportunity published by {{buyerOrg}} for {{titleStr}}. Press 1 to receive the direct procurement link via email and portal alert. Press 2 to skip this tender. Press 3 for SMS link. Press 9 to repeat.',
+      fallbackOnMissed: true,
       dtmfActions: [
         {
           digit: '1',
-          label: 'Send Procurement Link via Email',
+          label: 'Send Direct Link via Email & In-App',
           actionType: 'EMAIL_DISPATCH',
+          actionKey: 'send_direct_link_email_inapp',
           spokenReply:
-            'Thank you. The procurement link and tender details have been sent to your email.',
+            'Thank you. The direct procurement link has been sent to your email and portal inbox.',
           targetUrl: '',
+          callbackPayload: { channels: ['email', 'in_app'] },
+          fireWebhook: true,
         },
         {
           digit: '2',
           label: 'Skip This Tender',
           actionType: 'OPT_OUT',
+          actionKey: 'skip_tender',
           spokenReply: 'Thank you. Your preference has been recorded.',
           targetUrl: '',
+          callbackPayload: { scope: 'tender' },
+          fireWebhook: true,
+        },
+        {
+          digit: '3',
+          label: 'Send Tender Link via SMS',
+          actionType: 'SMS_DISPATCH',
+          actionKey: 'send_tender_sms_link',
+          spokenReply: 'Thank you. An SMS with the procurement link is on the way.',
+          targetUrl: '',
+          callbackPayload: { channels: ['sms'] },
+          fireWebhook: true,
+        },
+        {
+          digit: '9',
+          label: 'Repeat Message',
+          actionType: 'REPEAT',
+          actionKey: 'repeat_prompt',
+          spokenReply: 'Repeating the message.',
+          targetUrl: '',
+          fireWebhook: false,
         },
       ],
       isActive: true,
@@ -76,6 +124,7 @@ async function main(): Promise<void> {
         defaultVoice: portal.defaultVoice,
         defaultScript: portal.defaultScript,
         dtmfActions: portal.dtmfActions,
+        fallbackOnMissed: portal.fallbackOnMissed,
         isActive: portal.isActive,
       },
       create: portal,

@@ -12,11 +12,13 @@ export interface PortalItem {
   id: string;
   name: string;
   apiKey: string;
+  callbackSecret: string | null;
   defaultCallbackUrl: string | null;
   defaultLanguage: string;
   defaultVoice: string;
   defaultScript: string | null;
   dtmfActions: DtmfActionRule[];
+  fallbackOnMissed: boolean;
   isActive: boolean;
   createdAt: string;
   _count?: { callLogs: number };
@@ -43,6 +45,9 @@ export interface CallLogItem {
   phone: string;
   message: string;
   language: string;
+  voice?: string | null;
+  variables?: Record<string, unknown> | null;
+  metadata?: Record<string, unknown> | null;
   callbackUrl: string;
   plivoRequestUuid: string | null;
   plivoCallUuid: string | null;
@@ -67,6 +72,30 @@ export interface PortalBreakdownItem {
   totalCostInr: number;
 }
 
+export interface DailyTrendItem {
+  date: string;
+  totalCalls: number;
+  answeredCalls: number;
+  dtmfCalls: number;
+  costInr: number;
+}
+
+export interface StatusBreakdownItem {
+  status: string;
+  count: number;
+}
+
+export interface DigitBreakdownItem {
+  digit: string;
+  count: number;
+}
+
+export interface WebhookStatsSummary {
+  totalDeliveries: number;
+  successDeliveries: number;
+  successRatePct: number;
+}
+
 export interface AdminStats {
   totalCalls: number;
   answeredCalls: number;
@@ -77,6 +106,10 @@ export interface AdminStats {
   totalMinutes: number;
   totalCostInr: number;
   portalBreakdown: PortalBreakdownItem[];
+  dailyTrend?: DailyTrendItem[];
+  statusBreakdown?: StatusBreakdownItem[];
+  digitBreakdown?: DigitBreakdownItem[];
+  webhookStats?: WebhookStatsSummary;
 }
 
 export interface PaginatedCallsResponse {
@@ -168,6 +201,7 @@ export async function createPortal(payload: {
   defaultVoice?: string;
   defaultScript?: string | null;
   dtmfActions?: DtmfActionRule[];
+  fallbackOnMissed?: boolean;
   isActive?: boolean;
 }): Promise<PortalItem> {
   const { data } = await apiClient.post<PortalItem>('/admin/portals', payload);
@@ -183,8 +217,10 @@ export async function updatePortal(
     defaultVoice?: string;
     defaultScript?: string | null;
     dtmfActions?: DtmfActionRule[];
+    fallbackOnMissed?: boolean;
     isActive?: boolean;
     rotateKey?: boolean;
+    rotateCallbackSecret?: boolean;
   }
 ): Promise<PortalItem> {
   const { data } = await apiClient.patch<PortalItem>(`/admin/portals/${id}`, payload);
@@ -211,6 +247,8 @@ export async function triggerTestCall(payload: {
   message: string;
   language: string;
   voice?: string;
+  variables?: Record<string, string | number | boolean>;
+  metadata?: Record<string, unknown>;
   referenceId: string;
   callbackUrl: string;
 }): Promise<CallLogItem> {

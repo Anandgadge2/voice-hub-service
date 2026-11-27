@@ -12,6 +12,7 @@ import {
   buildAnswerXml,
   buildDtmfXml,
   calculateEstimatedCostInr,
+  renderScriptTemplate,
   resolveEffectiveBaseUrl,
   sanitizeSpeakText,
 } from '../plivo.service';
@@ -96,6 +97,20 @@ describe('plivo.service', () => {
     );
     expect(resolveEffectiveBaseUrl('https://custom.example.com/')).toBe(
       'https://custom.example.com'
+    );
+  });
+
+  it('interpolates {{variable}} placeholders and sanitizes unsafe XML characters', () => {
+    const rendered = renderScriptTemplate(
+      'Hello {{adminName}}, new {{departmentName}} grievance from {{citizenName}} & <team>.',
+      {
+        adminName: 'Ramesh',
+        departmentName: 'Water Supply',
+        citizenName: 'Prabhu Das',
+      }
+    );
+    expect(rendered).toBe(
+      'Hello Ramesh, new Water Supply grievance from Prabhu Das team .'
     );
   });
 });

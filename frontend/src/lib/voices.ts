@@ -1,16 +1,21 @@
 export type DtmfActionType =
   | 'WHATSAPP_DISPATCH'
   | 'EMAIL_DISPATCH'
+  | 'SMS_DISPATCH'
   | 'CALLBACK_WEBHOOK'
   | 'ESCALATE'
-  | 'OPT_OUT';
+  | 'OPT_OUT'
+  | 'REPEAT';
 
 export interface DtmfActionRule {
   digit: string;
   label: string;
   actionType: DtmfActionType;
+  actionKey?: string;
   spokenReply: string;
   targetUrl?: string | null;
+  callbackPayload?: Record<string, unknown> | null;
+  fireWebhook?: boolean;
 }
 
 export interface VoiceOption {
@@ -101,10 +106,23 @@ export const LANGUAGE_OPTIONS = [
   { value: 'en-GB', label: 'en-GB (British English)' },
 ];
 
-export const ACTION_TYPE_OPTIONS: { value: DtmfActionType; label: string }[] = [
-  { value: 'WHATSAPP_DISPATCH', label: 'Send WhatsApp Message' },
-  { value: 'EMAIL_DISPATCH', label: 'Send Email / Link' },
-  { value: 'ESCALATE', label: 'Escalate to Supervisor' },
+export const ACTION_TYPE_OPTIONS: Array<{ value: DtmfActionType; label: string }> = [
+  { value: 'WHATSAPP_DISPATCH', label: 'WhatsApp Dispatch' },
+  { value: 'EMAIL_DISPATCH', label: 'Email Dispatch' },
+  { value: 'SMS_DISPATCH', label: 'SMS Dispatch' },
   { value: 'CALLBACK_WEBHOOK', label: 'Custom Webhook Action' },
-  { value: 'OPT_OUT', label: 'Mark Declined / Opt Out' },
+  { value: 'ESCALATE', label: 'Escalate to Supervisor' },
+  { value: 'OPT_OUT', label: 'Opt-Out / Skip' },
+  { value: 'REPEAT', label: 'Repeat Prompt (No Webhook)' },
+];
+
+export const SCRIPT_VARIABLE_CHIPS = [
+  { token: '{{adminName}}', sample: 'Ramesh Sharma' },
+  { token: '{{departmentName}}', sample: 'Water Supply' },
+  { token: '{{citizenName}}', sample: 'Prabhu Das' },
+  { token: '{{sellerName}}', sample: 'Kalinga Traders' },
+  { token: '{{buyerOrg}}', sample: 'Vedanta Limited' },
+  { token: '{{titleStr}}', sample: '100 Industrial LED Bulbs' },
+  { token: '{{methodStr}}', sample: 'Limited Tender' },
+  { token: '{{numStr}}', sample: 'LTND-2026-041' },
 ];

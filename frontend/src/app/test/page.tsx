@@ -23,6 +23,7 @@ interface PresetConfig {
   voice: string;
   referenceId: string;
   message: string;
+  variablesJson: string;
 }
 
 const LOCAL_TEST_CALLBACK_URL = `${(
@@ -40,7 +41,16 @@ const PRESETS: PresetConfig[] = [
     voice: 'Polly.Aditi',
     referenceId: '65f0c1e8a1b2c3d4e5f60789',
     message:
-      'New grievance received from Prabhu Das regarding Water Supply. Press 1 to acknowledge and receive details on WhatsApp.',
+      'Hello {{adminName}}. New {{departmentName}} grievance received from {{citizenName}}. Press 1 to acknowledge and receive details on WhatsApp. Press 2 to escalate to supervisor. Press 9 to repeat.',
+    variablesJson: JSON.stringify(
+      {
+        adminName: 'Ramesh',
+        departmentName: 'Water Supply',
+        citizenName: 'Prabhu Das',
+      },
+      null,
+      2
+    ),
   },
   {
     id: 'jsgsmile',
@@ -50,9 +60,19 @@ const PRESETS: PresetConfig[] = [
     phone: '+919876543210',
     language: 'en-IN',
     voice: 'Polly.Raveena',
-    referenceId: 'proc_10482',
+    referenceId: '10482:42',
     message:
-      'New procurement is published by Vedanta company for 100 light bulbs. To get more details and the link via email, press 1.',
+      'Hello {{sellerName}}. New {{methodStr}} opportunity published by {{buyerOrg}} for {{titleStr}}. Press 1 to receive the direct procurement link via email and portal alert. Press 2 to skip this tender. Press 9 to repeat.',
+    variablesJson: JSON.stringify(
+      {
+        sellerName: 'Kalinga Traders',
+        methodStr: 'Limited Tender',
+        buyerOrg: 'Vedanta Limited',
+        titleStr: '100 Light Bulbs',
+      },
+      null,
+      2
+    ),
   },
 ];
 
@@ -64,6 +84,7 @@ export default function TestCallerPage() {
   const [voice, setVoice] = useState('Polly.Aditi');
   const [referenceId, setReferenceId] = useState('65f0c1e8a1b2c3d4e5f60789');
   const [message, setMessage] = useState(PRESETS[0].message);
+  const [variablesJson, setVariablesJson] = useState(PRESETS[0].variablesJson);
   const [callbackUrl, setCallbackUrl] = useState(LOCAL_TEST_CALLBACK_URL);
 
   const [submitting, setSubmitting] = useState(false);
@@ -124,10 +145,27 @@ export default function TestCallerPage() {
     setPhone(preset.phone);
     setReferenceId(preset.referenceId);
     setMessage(preset.message);
+    setVariablesJson(preset.variablesJson);
     setCallbackUrl(LOCAL_TEST_CALLBACK_URL);
     setResult(null);
     setError(null);
   };
+
+  const parsedVariables = useMemo(() => {
+    if (!variablesJson.trim()) return { value: undefined, error: null as string | null };
+    try {
+      const parsed = JSON.parse(variablesJson) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { value: undefined, error: 'Variables must be a JSON object' };
+      }
+      return {
+        value: parsed as Record<string, string | number | boolean>,
+        error: null as string | null,
+      };
+    } catch {
+      return { value: undefined, error: 'Invalid JSON in variables' };
+    }
+  }, [variablesJson]);
 
   const jsonPreview = useMemo(
     () =>
@@ -137,19 +175,24 @@ export default function TestCallerPage() {
           message,
           language,
           voice,
+          variables: parsedVariables.value,
           reference_id: referenceId,
           callback_url: callbackUrl,
         },
         null,
         2
       ),
-    [phone, message, language, voice, referenceId, callbackUrl]
+    [phone, message, language, voice, parsedVariables.value, referenceId, callbackUrl]
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!portalId) {
       setError('Select a portal before placing a test call');
+      return;
+    }
+    if (parsedVariables.error) {
+      setError(parsedVariables.error);
       return;
     }
     setSubmitting(true);
@@ -162,6 +205,7 @@ export default function TestCallerPage() {
         message,
         language,
         voice,
+        variables: parsedVariables.value,
         referenceId,
         callbackUrl,
       });
@@ -273,7 +317,7 @@ export default function TestCallerPage() {
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Call Script — Dynamic &lt;Speak&gt; Message
+              Call Script — Dynamic &lt;Speak&gt; Message (supports &#123;&#123;variables&#125;&#125;)
             </label>
             <textarea
               rows={4}
@@ -282,6 +326,22 @@ export default function TestCallerPage() {
               onChange={(e) => setMessage(e.target.value)}
               className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Template Variables JSON (Optional)
+            </label>
+            <textarea
+              rows={3}
+              value={variablesJson}
+              onChange={(e) => setVariablesJson(e.target.value)}
+              placeholder='{"citizenName": "Prabhu Das"}'
+              className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+            {parsedVariables.error && (
+              <div className="text-[11px] text-rose-600 mt-1">{parsedVariables.error}</div>
+            )}
           </div>
 
           <div>
