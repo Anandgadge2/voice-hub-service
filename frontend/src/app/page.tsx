@@ -113,7 +113,7 @@ export default function OverviewPage() {
             Real-time Plivo outbound telemetry, keypad conversions, and webhook delivery health
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => void loadOverview(true)}
@@ -125,7 +125,7 @@ export default function OverviewPage() {
           </button>
           <Link
             href="/test"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 whitespace-nowrap"
           >
             Trigger Test Call
             <ArrowUpRight className="w-4 h-4" />
@@ -139,7 +139,7 @@ export default function OverviewPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
         <KpiCard
           label="Total Calls"
           value={stats ? String(stats.totalCalls) : '—'}
@@ -177,11 +177,11 @@ export default function OverviewPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="lg:col-span-7 min-w-0 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <Activity className="w-4 h-4 text-indigo-600" />
+                <Activity className="w-4 h-4 text-indigo-600 shrink-0" />
                 14-Day Call &amp; Keypad Trend
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -189,7 +189,7 @@ export default function OverviewPage() {
               </p>
             </div>
             {activeDay && (
-              <div className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-700">
+              <div className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-700 max-w-full truncate">
                 <span className="font-semibold text-slate-900">{activeDay.date}</span> ·{' '}
                 {activeDay.totalCalls} calls · {activeDay.answeredCalls} ans ·{' '}
                 {activeDay.dtmfCalls} dtmf · ₹{activeDay.costInr.toFixed(2)}
@@ -199,7 +199,7 @@ export default function OverviewPage() {
 
           {dailyTrend.length ? (
             <div className="pt-2">
-              <div className="h-44 flex items-end gap-1.5 border-b border-slate-200 pb-2">
+              <div className="h-44 flex items-end gap-1 sm:gap-1.5 border-b border-slate-200 pb-2">
                 {dailyTrend.map((day) => {
                   const totalH = Math.round((day.totalCalls / maxDailyCalls) * 100);
                   const ansH = Math.round((day.answeredCalls / maxDailyCalls) * 100);
@@ -210,23 +210,23 @@ export default function OverviewPage() {
                       key={day.date}
                       onMouseEnter={() => setHoveredDay(day.date)}
                       onMouseLeave={() => setHoveredDay(null)}
-                      className={`flex-1 h-full flex flex-col justify-end items-center gap-1 rounded-t px-0.5 transition-colors cursor-pointer ${
+                      className={`flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1 rounded-t px-0.5 transition-colors cursor-pointer ${
                         isHovered ? 'bg-indigo-50/70' : ''
                       }`}
                     >
                       <div className="w-full h-full flex items-end justify-center gap-0.5">
                         <div
-                          className="w-2.5 rounded-t bg-slate-200 transition-all"
+                          className="w-1.5 sm:w-2.5 rounded-t bg-slate-200 transition-all"
                           style={{ height: `${day.totalCalls > 0 ? Math.max(8, totalH) : 2}%` }}
                           title={`Total: ${day.totalCalls}`}
                         />
                         <div
-                          className="w-2.5 rounded-t bg-indigo-500 transition-all"
+                          className="w-1.5 sm:w-2.5 rounded-t bg-indigo-500 transition-all"
                           style={{ height: `${day.answeredCalls > 0 ? Math.max(8, ansH) : 0}%` }}
                           title={`Answered: ${day.answeredCalls}`}
                         />
                         <div
-                          className="w-2.5 rounded-t bg-emerald-500 transition-all"
+                          className="w-1.5 sm:w-2.5 rounded-t bg-emerald-500 transition-all"
                           style={{ height: `${day.dtmfCalls > 0 ? Math.max(8, dtmfH) : 0}%` }}
                           title={`DTMF: ${day.dtmfCalls}`}
                         />
@@ -235,7 +235,7 @@ export default function OverviewPage() {
                   );
                 })}
               </div>
-              <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pt-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400 pt-1.5">
                 <span>{dailyTrend[0]?.date.slice(5)}</span>
                 <div className="flex items-center gap-3 text-[11px] font-sans text-slate-500">
                   <span className="inline-flex items-center gap-1">
@@ -258,7 +258,7 @@ export default function OverviewPage() {
           )}
         </div>
 
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+        <div className="lg:col-span-5 min-w-0 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-slate-900">Call Outcomes</span>
@@ -326,13 +326,13 @@ export default function OverviewPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <BarChart3 className="w-4 h-4 text-indigo-600" />
-              Portal Call Distribution
+        <div className="lg:col-span-5 min-w-0 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 min-w-0">
+              <BarChart3 className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span className="truncate">Portal Call Distribution</span>
             </div>
-            <span className="text-xs text-slate-400">Volume &amp; Answer Ratio</span>
+            <span className="text-xs text-slate-400 shrink-0">Volume &amp; Answer Ratio</span>
           </div>
           <div className="space-y-4">
             {stats?.portalBreakdown.length ? (
@@ -344,7 +344,7 @@ export default function OverviewPage() {
                     : 0;
                 return (
                   <div key={item.portalId} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                       <span className="font-semibold text-slate-800 capitalize">
                         {item.portalName}
                       </span>
@@ -370,12 +370,12 @@ export default function OverviewPage() {
           </div>
         </div>
 
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="lg:col-span-7 min-w-0 bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-4 sm:px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900">Portal Usage Breakdown</h2>
             <Link
               href="/portals"
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
+              className="text-xs font-medium text-indigo-600 hover:text-indigo-700 whitespace-nowrap"
             >
               Manage Portals →
             </Link>
@@ -384,37 +384,39 @@ export default function OverviewPage() {
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Portal</th>
-                  <th className="px-5 py-3 font-medium">Calls</th>
-                  <th className="px-5 py-3 font-medium">Answered</th>
-                  <th className="px-5 py-3 font-medium">DTMF</th>
-                  <th className="px-5 py-3 font-medium">Duration</th>
-                  <th className="px-5 py-3 font-medium text-right">Est. Cost (₹)</th>
+                  <th className="pl-4 pr-2.5 py-3 font-medium whitespace-nowrap">Portal</th>
+                  <th className="px-2.5 py-3 font-medium whitespace-nowrap">Calls</th>
+                  <th className="px-2.5 py-3 font-medium whitespace-nowrap">Answered</th>
+                  <th className="px-2.5 py-3 font-medium whitespace-nowrap">DTMF</th>
+                  <th className="px-2.5 py-3 font-medium whitespace-nowrap">Duration</th>
+                  <th className="pl-2.5 pr-4 py-3 font-medium text-right whitespace-nowrap">
+                    Cost (₹)
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {stats?.portalBreakdown.length ? (
                   stats.portalBreakdown.map((item) => (
                     <tr key={item.portalId} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-3 font-medium text-slate-900 capitalize">
+                      <td className="pl-4 pr-2.5 py-3 font-medium text-slate-900 capitalize whitespace-nowrap">
                         {item.portalName}
                       </td>
-                      <td className="px-5 py-3 tabular-nums text-slate-700">{item.totalCalls}</td>
-                      <td className="px-5 py-3 tabular-nums text-slate-700">
+                      <td className="px-2.5 py-3 tabular-nums text-slate-700">{item.totalCalls}</td>
+                      <td className="px-2.5 py-3 tabular-nums text-slate-700">
                         {item.answeredCalls}
                       </td>
-                      <td className="px-5 py-3 tabular-nums text-slate-700">{item.dtmfCalls}</td>
-                      <td className="px-5 py-3 font-mono text-xs text-slate-600">
+                      <td className="px-2.5 py-3 tabular-nums text-slate-700">{item.dtmfCalls}</td>
+                      <td className="px-2.5 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
                         {item.totalDurationSec}s
                       </td>
-                      <td className="px-5 py-3 font-mono text-xs text-slate-900 text-right">
+                      <td className="pl-2.5 pr-4 py-3 font-mono text-xs text-slate-900 text-right whitespace-nowrap">
                         ₹{item.totalCostInr.toFixed(2)}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={6} className="px-5 py-6 text-center text-xs text-slate-500">
+                    <td colSpan={6} className="px-4 py-6 text-center text-xs text-slate-500">
                       {loading ? 'Loading portal breakdown...' : 'No portals registered yet.'}
                     </td>
                   </tr>
@@ -426,23 +428,70 @@ export default function OverviewPage() {
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-900">Recent 10 Calls</h2>
-          <Link href="/calls" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">
+          <Link
+            href="/calls"
+            className="text-xs font-medium text-indigo-600 hover:text-indigo-700 whitespace-nowrap"
+          >
             View All Calls →
           </Link>
         </div>
-        <div className="overflow-x-auto">
+
+        <div className="md:hidden divide-y divide-slate-100">
+          {recentCalls.length ? (
+            recentCalls.map((call) => (
+              <div
+                key={call.id}
+                onClick={() => void handleInspectCall(call)}
+                className="p-4 space-y-2 hover:bg-slate-50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-sm text-slate-900 capitalize truncate">
+                    {call.portal?.name ?? '—'}
+                  </span>
+                  <StatusBadge status={call.status} />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-mono text-slate-800">{call.phone}</span>
+                  <span className="text-slate-500 tabular-nums">
+                    {new Date(call.createdAt).toLocaleString()}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span
+                    className="font-mono text-slate-600 truncate max-w-[180px]"
+                    title={call.referenceId}
+                  >
+                    Ref: {call.referenceId}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <DigitPill digit={call.digitPressed} />
+                    <WebhookStatusBadge deliveries={call.webhookDeliveries} />
+                  </div>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="px-4 py-8 text-center text-xs text-slate-500">
+              {loading
+                ? 'Loading recent calls...'
+                : 'No calls triggered yet. Use Test Caller to initiate your first call.'}
+            </div>
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
               <tr>
-                <th className="px-5 py-3 font-medium">Time</th>
-                <th className="px-5 py-3 font-medium">Portal</th>
-                <th className="px-5 py-3 font-medium">Reference ID</th>
-                <th className="px-5 py-3 font-medium">Phone</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium">Digit</th>
-                <th className="px-5 py-3 font-medium">Webhook</th>
+                <th className="pl-4 pr-3 py-3 font-medium whitespace-nowrap">Time</th>
+                <th className="px-3 py-3 font-medium whitespace-nowrap">Portal</th>
+                <th className="px-3 py-3 font-medium whitespace-nowrap">Reference ID</th>
+                <th className="px-3 py-3 font-medium whitespace-nowrap">Phone</th>
+                <th className="px-3 py-3 font-medium whitespace-nowrap">Status</th>
+                <th className="px-3 py-3 font-medium whitespace-nowrap">Digit</th>
+                <th className="pl-3 pr-4 py-3 font-medium whitespace-nowrap">Webhook</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -453,26 +502,28 @@ export default function OverviewPage() {
                     onClick={() => void handleInspectCall(call)}
                     className="hover:bg-slate-50 cursor-pointer transition-colors"
                   >
-                    <td className="px-5 py-3 text-xs text-slate-500 whitespace-nowrap">
+                    <td className="pl-4 pr-3 py-3 text-xs text-slate-500 whitespace-nowrap">
                       {new Date(call.createdAt).toLocaleString()}
                     </td>
-                    <td className="px-5 py-3 font-medium text-slate-800 capitalize">
+                    <td className="px-3 py-3 font-medium text-slate-800 capitalize whitespace-nowrap">
                       {call.portal?.name ?? '—'}
                     </td>
                     <td
-                      className="px-5 py-3 font-mono text-xs text-slate-700 max-w-[140px] truncate"
+                      className="px-3 py-3 font-mono text-xs text-slate-700 max-w-[140px] truncate"
                       title={call.referenceId}
                     >
                       {call.referenceId}
                     </td>
-                    <td className="px-5 py-3 font-mono text-xs text-slate-800">{call.phone}</td>
-                    <td className="px-5 py-3">
+                    <td className="px-3 py-3 font-mono text-xs text-slate-800 whitespace-nowrap">
+                      {call.phone}
+                    </td>
+                    <td className="px-3 py-3 whitespace-nowrap">
                       <StatusBadge status={call.status} />
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-3 py-3 whitespace-nowrap">
                       <DigitPill digit={call.digitPressed} />
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="pl-3 pr-4 py-3 whitespace-nowrap">
                       <WebhookStatusBadge deliveries={call.webhookDeliveries} />
                     </td>
                   </tr>

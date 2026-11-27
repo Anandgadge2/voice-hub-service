@@ -101,8 +101,8 @@ export default function SettingsPage() {
 
   return (
     <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
             Platform Settings
           </h1>
@@ -111,7 +111,7 @@ export default function SettingsPage() {
             instead of <code className="font-mono text-xs">.env</code> files
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => void handleTestConnections()}

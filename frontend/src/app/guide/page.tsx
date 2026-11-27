@@ -136,12 +136,12 @@ export async function handleVoiceCallback(req, res) {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2">
-          <div className="flex items-center justify-between">
+        <div className="min-w-0 bg-white border border-slate-200 rounded-xl p-5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-slate-900">
               WhatsApp Grievance Portal
             </span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
               MongoDB ObjectId
             </span>
           </div>
@@ -151,19 +151,19 @@ export async function handleVoiceCallback(req, res) {
             details.
           </p>
           {grievancePortal && (
-            <div className="pt-2 flex items-center gap-2 text-xs font-mono text-slate-700">
+            <div className="pt-2 flex items-center gap-2 text-xs font-mono text-slate-700 min-w-0">
               <ArrowRight className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-              <span className="truncate">Key: {grievancePortal.apiKey}</span>
+              <span className="truncate min-w-0">Key: {grievancePortal.apiKey}</span>
             </div>
           )}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2">
-          <div className="flex items-center justify-between">
+        <div className="min-w-0 bg-white border border-slate-200 rounded-xl p-5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-slate-900">
               JSG SMILE Procurement Portal
             </span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
               PostgreSQL ID
             </span>
           </div>
@@ -173,24 +173,24 @@ export async function handleVoiceCallback(req, res) {
             JSG SMILE emails the procurement link.
           </p>
           {jsgPortal && (
-            <div className="pt-2 flex items-center gap-2 text-xs font-mono text-slate-700">
+            <div className="pt-2 flex items-center gap-2 text-xs font-mono text-slate-700 min-w-0">
               <ArrowRight className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-              <span className="truncate">Key: {jsgPortal.apiKey}</span>
+              <span className="truncate min-w-0">Key: {jsgPortal.apiKey}</span>
             </div>
           )}
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="min-w-0 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900">
               1. Trigger Snippet (Drop into Any Portal)
             </h2>
             <button
               type="button"
               onClick={() => void copyText('trigger', triggerSnippet)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 shrink-0"
             >
               {copiedId === 'trigger' ? (
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -200,20 +200,20 @@ export async function handleVoiceCallback(req, res) {
               {copiedId === 'trigger' ? 'Copied' : 'Copy'}
             </button>
           </div>
-          <pre className="p-4 rounded-lg bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
+          <pre className="p-4 rounded-lg bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto max-w-full leading-relaxed">
             {triggerSnippet}
           </pre>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="min-w-0 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900">
               2. Callback Receiver Route (In Your Portal)
             </h2>
             <button
               type="button"
               onClick={() => void copyText('callback', callbackSnippet)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 shrink-0"
             >
               {copiedId === 'callback' ? (
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -223,7 +223,7 @@ export async function handleVoiceCallback(req, res) {
               {copiedId === 'callback' ? 'Copied' : 'Copy'}
             </button>
           </div>
-          <pre className="p-4 rounded-lg bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
+          <pre className="p-4 rounded-lg bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto max-w-full leading-relaxed">
             {callbackSnippet}
           </pre>
         </div>
