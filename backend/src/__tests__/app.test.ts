@@ -1,0 +1,287 @@
+import { CallStatus } from '@prisma/client';
+import axios from 'axios';
+import http from 'node:http';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetEnvCache } from '../config/env';
+
+const mockState = vi.hoisted(() => ({
+  portal: {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    name: 'grievance',
+    apiKey: 'vh_live_grievance_test_key',
+    defaultCallbackUrl: 'https://grievance.example.com/api/voice-callback',
+    defaultLanguage: 'en-IN',
+    defaultVoice: 'Polly.Aditi',
+    defaultScript: 'New grievance alert. Press 1 to acknowledge.',
+    dtmfActions: [
+      {
+        digit: '1',
+        label: 'Send WhatsApp Details',
+        actionType: 'WHATSAPP_DISPATCH',
+        spokenReply: 'Thank you. Grievance details have been sent to your WhatsApp.',
+        targetUrl: '',
+      },
+    ],
+    isActive: true,
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+  },
+  callLog: {
+    id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    portalId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    referenceId: '65f0c1e8a1b2c3d4e5f60789',
+    idempotencyKey: 'idem-1',
+    phone: '+919876543210',
+    message: 'New grievance received from Prabhu Das',
+    language: 'en-IN',
+    callbackUrl: 'https://grievance.example.com/api/voice-callback',
+    plivoRequestUuid: 'req-uuid-1',
+    plivoCallUuid: null as string | null,
+    digitPressed: null as string | null,
+    durationSec: 0,
+    estimatedCostInr: 0,
+    status: 'QUEUED' as CallStatus,
+    hangupCause: null as string | null,
+    recordingUrl: null as string | null,
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    updatedAt: new Date('2026-01-01T00:00:00Z'),
+  },
+}));
+
+vi.mock('../config/prisma', () => ({
+  prisma: {
+    $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
+    $disconnect: vi.fn().mockResolvedValue(undefined),
+    portal: {
+      findUnique: vi.fn(async ({ where }: { where: { apiKey?: string; id?: string } }) => {
+        if (where.apiKey === mockState.portal.apiKey || where.id === mockState.portal.id) {
+          return mockState.portal;
+        }
+        return null;
+      }),
+      findMany: vi.fn().mockResolvedValue([mockState.portal]),
+    },
+    callLog: {
+      findUnique: vi.fn(async ({ where, include }: { where: { id?: string; idempotencyKey?: string }; include?: { portal?: boolean } }) => {
+        if (where.id === mockState.callLog.id) {
+          return include?.portal ? { ...mockState.callLog, portal: mockState.portal } : mockState.callLog;
+        }
+        if (where.idempotencyKey === 'idem-existing') {
+          return mockState.callLog;
+        }
+        return null;
+      }),
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+        ...mockState.callLog,
+        ...data,
+        id: mockState.callLog.id,
+      })),
+      update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+        ...mockState.callLog,
+        ...data,
+      })),
+      groupBy: vi.fn().mockResolvedValue([]),
+      aggregate: vi.fn().mockResolvedValue({
+        _count: { _all: 1 },
+        _sum: { durationSec: 45, estimatedCostInr: 0.38 },
+      }),
+      count: vi.fn().mockResolvedValue(1),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    webhookDelivery: {
+      create: vi.fn().mockResolvedValue({ id: 'wd-1', success: true }),
+    },
+  },
+}));
+
+vi.mock('../config/plivo', () => ({
+  getPlivoClient: () => ({
+    calls: {
+      create: vi.fn().mockResolvedValue({ requestUuid: 'req-uuid-1' }),
+    },
+  }),
+}));
+
+vi.mock('../services/callback.service', () => ({
+  dispatchCallback: vi.fn().mockResolvedValue({ id: 'wd-1', success: true }),
+  dispatchCallbackAsync: vi.fn(),
+}));
+
+import { createApp } from '../app';
+
+describe('Voice Hub Express App', () => {
+  const originalEnv = { ...process.env };
+  let server: http.Server;
+  let baseUrl = '';
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/voicehub';
+    process.env.PLIVO_AUTH_ID = 'MA1234567890';
+    process.env.PLIVO_AUTH_TOKEN = 'test-auth-token';
+    process.env.PLIVO_FROM_NUMBER = '+918012345678';
+    process.env.ADMIN_API_KEY = 'vh_admin_test_key_1234';
+    process.env.BASE_URL = 'https://voice.example.com';
+    process.env.NODE_ENV = 'test';
+    process.env.SKIP_PLIVO_SIGNATURE = 'true';
+    resetEnvCache();
+
+    const app = createApp();
+    server = http.createServer(app);
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', () => resolve());
+    });
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') {
+      throw new Error('Failed to bind test server');
+    }
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+    process.env = { ...originalEnv };
+    resetEnvCache();
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NODE_ENV = 'test';
+    process.env.SKIP_PLIVO_SIGNATURE = 'true';
+    resetEnvCache();
+  });
+
+  afterEach(() => {
+    process.env.NODE_ENV = 'test';
+    process.env.SKIP_PLIVO_SIGNATURE = 'true';
+    resetEnvCache();
+  });
+
+  it('GET /health returns ok + db connected', async () => {
+    const res = await axios.get(`${baseUrl}/health`);
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({ status: 'ok', db: 'connected' });
+  });
+
+  it('POST /api/v1/calls rejects missing x-api-key and validates phone format', async () => {
+    const unauth = await axios.post(
+      `${baseUrl}/api/v1/calls`,
+      {},
+      { validateStatus: () => true }
+    );
+    expect(unauth.status).toBe(401);
+
+    const invalid = await axios.post(
+      `${baseUrl}/api/v1/calls`,
+      {
+        phone: '9876543210',
+        message: 'Hello test',
+        reference_id: '123',
+      },
+      {
+        headers: { 'x-api-key': mockState.portal.apiKey },
+        validateStatus: () => true,
+      }
+    );
+    expect(invalid.status).toBe(400);
+
+    const elevenDigitIndia = await axios.post(
+      `${baseUrl}/api/v1/calls`,
+      {
+        phone: '+9199356150561',
+        message: 'Hello test',
+        reference_id: '123',
+      },
+      {
+        headers: { 'x-api-key': mockState.portal.apiKey },
+        validateStatus: () => true,
+      }
+    );
+    expect(elevenDigitIndia.status).toBe(400);
+  });
+
+  it('POST /api/v1/calls creates call and deduplicates idempotency_key', async () => {
+    const created = await axios.post(
+      `${baseUrl}/api/v1/calls`,
+      {
+        phone: '+919876543210',
+        message: 'New grievance received from Prabhu Das',
+        language: 'en-IN',
+        reference_id: '65f0c1e8a1b2c3d4e5f60789',
+        idempotency_key: 'idem-new',
+      },
+      { headers: { 'x-api-key': mockState.portal.apiKey } }
+    );
+    expect(created.status).toBe(201);
+    expect(created.data.deduplicated).toBe(false);
+
+    const dedup = await axios.post(
+      `${baseUrl}/api/v1/calls`,
+      {
+        phone: '+919876543210',
+        message: 'New grievance received from Prabhu Das',
+        reference_id: '65f0c1e8a1b2c3d4e5f60789',
+        idempotency_key: 'idem-existing',
+      },
+      { headers: { 'x-api-key': mockState.portal.apiKey } }
+    );
+    expect(dedup.status).toBe(200);
+    expect(dedup.data.deduplicated).toBe(true);
+  });
+
+  it('Plivo /answer, /dtmf, and /hangup endpoints follow XML & cost contract', async () => {
+    const answerRes = await axios.post(
+      `${baseUrl}/webhooks/plivo/answer?callId=${mockState.callLog.id}`,
+      { CallUUID: 'plivo-call-uuid-1' }
+    );
+    expect(answerRes.status).toBe(200);
+    expect(answerRes.headers['content-type']).toContain('text/xml');
+    expect(answerRes.data).toContain('<GetInput');
+    expect(answerRes.data).toContain('<Speak language="en-IN" voice="Polly.Aditi">');
+
+    const dtmfRes = await axios.post(
+      `${baseUrl}/webhooks/plivo/dtmf?callId=${mockState.callLog.id}`,
+      { Digits: '1', CallUUID: 'plivo-call-uuid-1' }
+    );
+    expect(dtmfRes.status).toBe(200);
+    expect(dtmfRes.headers['content-type']).toContain('text/xml');
+    expect(dtmfRes.data).toContain('Thank you. Grievance details have been sent to your WhatsApp.');
+
+    const hangupRes = await axios.post(
+      `${baseUrl}/webhooks/plivo/hangup?callId=${mockState.callLog.id}`,
+      { BillDuration: '75', CallStatus: 'completed', HangupCause: 'NORMAL_CLEARING' }
+    );
+    expect(hangupRes.status).toBe(200);
+    expect(hangupRes.data).toMatchObject({
+      status: 'COMPLETED',
+      durationSec: 75,
+      estimatedCostInr: 0.76,
+    });
+  });
+
+  it('Plivo webhook requires signature in production even if SKIP_PLIVO_SIGNATURE=true', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.SKIP_PLIVO_SIGNATURE = 'true';
+    resetEnvCache();
+
+    const res = await axios.post(
+      `${baseUrl}/webhooks/plivo/answer?callId=${mockState.callLog.id}`,
+      { CallUUID: 'plivo-call-uuid-1' },
+      { validateStatus: () => true }
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('Admin /stats enforces x-admin-key', async () => {
+    const unauth = await axios.get(`${baseUrl}/api/admin/stats`, {
+      validateStatus: () => true,
+    });
+    expect(unauth.status).toBe(401);
+
+    const ok = await axios.get(`${baseUrl}/api/admin/stats`, {
+      headers: { 'x-admin-key': 'vh_admin_test_key_1234' },
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.data).toHaveProperty('totalCalls');
+  });
+});

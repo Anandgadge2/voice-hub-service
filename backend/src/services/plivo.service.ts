@@ -1,0 +1,172 @@
+import * as plivo from 'plivo';
+import { getPlivoClient } from '../config/plivo';
+import { getRuntimeSettings } from './settings.service';
+
+interface PlivoSpeakParent {
+  addSpeak: (
+    body: string,
+    attributes?: { voice?: string; language?: string; loop?: number }
+  ) => unknown;
+}
+
+interface PlivoResponseBuilder extends PlivoSpeakParent {
+  addGetInput: (attributes: {
+    action: string;
+    digitEndTimeout: number;
+    executionTimeout: number;
+    inputType: string;
+    method: string;
+    numDigits: number;
+    redirect: boolean;
+  }) => PlivoSpeakParent;
+  toXML: () => string;
+}
+
+export interface InitiateCallInput {
+  callId: string;
+  toPhone: string;
+  voice?: string;
+}
+
+export interface InitiateCallResult {
+  requestUuid: string;
+}
+
+export function sanitizeSpeakText(text: string): string {
+  return text
+    .replace(/[<>&]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function resolveTtsVoice(voice: string | undefined, defaultVoice: string): string | undefined {
+  if (voice === 'DEFAULT') {
+    return undefined;
+  }
+  const candidate = voice?.trim();
+  if (candidate) {
+    return candidate;
+  }
+  const fallback = defaultVoice.trim();
+  return fallback && fallback !== 'DEFAULT' ? fallback : undefined;
+}
+
+export function buildAnswerXmlWithConfig(params: {
+  callId: string;
+  message: string;
+  language?: string;
+  voice?: string;
+  baseUrl: string;
+  defaultVoice: string;
+}): string {
+  const baseUrl = params.baseUrl.replace(/\/+$/, '');
+  const language = params.language || 'en-IN';
+  const voice = resolveTtsVoice(params.voice, params.defaultVoice);
+  const sanitizedMessage = sanitizeSpeakText(params.message);
+
+  const dtmfAction = `${baseUrl}/webhooks/plivo/dtmf?callId=${encodeURIComponent(params.callId)}${voice ? `&voice=${encodeURIComponent(voice)}` : ''}`;
+
+  const response = plivo.Response() as unknown as PlivoResponseBuilder;
+  const getInput = response.addGetInput({
+    action: dtmfAction,
+    digitEndTimeout: 6,
+    executionTimeout: 15,
+    inputType: 'dtmf',
+    method: 'POST',
+    numDigits: 1,
+    redirect: true,
+  });
+
+  const speakAttrs = voice ? { language, voice } : { language };
+  getInput.addSpeak(sanitizedMessage, speakAttrs);
+  response.addSpeak('No input received. Goodbye.', speakAttrs);
+
+  return response.toXML();
+}
+
+export async function buildAnswerXml(params: {
+  callId: string;
+  message: string;
+  language?: string;
+  voice?: string;
+}): Promise<string> {
+  const settings = await getRuntimeSettings();
+  return buildAnswerXmlWithConfig({
+    ...params,
+    baseUrl: settings.baseUrl,
+    defaultVoice: settings.plivoTtsVoice,
+  });
+}
+
+export function buildDtmfXmlWithConfig(
+  language = 'en-IN',
+  voice?: string,
+  defaultVoice = 'Polly.Aditi',
+  spokenReply?: string
+): string {
+  const resolvedVoice = resolveTtsVoice(voice, defaultVoice);
+  const text = sanitizeSpeakText(spokenReply || '') || 'Thank you. Your response has been recorded.';
+  const response = plivo.Response() as unknown as PlivoResponseBuilder;
+  response.addSpeak(
+    text,
+    resolvedVoice ? { language, voice: resolvedVoice } : { language }
+  );
+  return response.toXML();
+}
+
+export async function buildDtmfXml(
+  language = 'en-IN',
+  voice?: string,
+  spokenReply?: string
+): Promise<string> {
+  const settings = await getRuntimeSettings();
+  return buildDtmfXmlWithConfig(language, voice, settings.plivoTtsVoice, spokenReply);
+}
+
+export function calculateEstimatedCostInr(durationSec: number): number {
+  const safeDuration = Math.max(0, Math.floor(durationSec));
+  if (safeDuration === 0) {
+    return 0;
+  }
+  const billedMinutes = Math.ceil(safeDuration / 60);
+  return Number((billedMinutes * 0.38).toFixed(2));
+}
+
+export async function createOutboundCall(
+  input: InitiateCallInput
+): Promise<InitiateCallResult> {
+  const settings = await getRuntimeSettings();
+  if (!settings.plivoAuthId || !settings.plivoAuthToken || !settings.plivoFromNumber) {
+    throw new Error(
+      'Plivo credentials (PLIVO_AUTH_ID, PLIVO_AUTH_TOKEN, PLIVO_FROM_NUMBER) must be configured in Settings'
+    );
+  }
+
+  const baseUrl = settings.baseUrl.replace(/\/+$/, '');
+  const encodedCallId = encodeURIComponent(input.callId);
+  const voice = resolveTtsVoice(input.voice, settings.plivoTtsVoice);
+
+  const answerUrl = `${baseUrl}/webhooks/plivo/answer?callId=${encodedCallId}${voice ? `&voice=${encodeURIComponent(voice)}` : ''}`;
+  const hangupUrl = `${baseUrl}/webhooks/plivo/hangup?callId=${encodedCallId}`;
+
+  console.log(
+    `[Plivo] Creating call callId=${input.callId} from=${settings.plivoFromNumber} to=${input.toPhone} voice=${voice ?? 'DEFAULT'} answerUrl=${answerUrl}`
+  );
+
+  const client = getPlivoClient(settings.plivoAuthId, settings.plivoAuthToken);
+  const response = await client.calls.create(settings.plivoFromNumber, input.toPhone, answerUrl, {
+    answerMethod: 'POST',
+    hangupUrl,
+    hangupMethod: 'POST',
+    ringTimeout: 30,
+    timeLimit: 120,
+  });
+
+  const requestUuid = Array.isArray(response.requestUuid)
+    ? response.requestUuid[0] ?? ''
+    : String(response.requestUuid ?? '');
+
+  console.log(`[Plivo] Call queued callId=${input.callId} requestUuid=${requestUuid}`);
+
+  return { requestUuid };
+}

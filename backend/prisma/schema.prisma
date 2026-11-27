@@ -1,0 +1,93 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum CallStatus {
+  QUEUED
+  ANSWERED
+  COMPLETED
+  NO_ANSWER
+  FAILED
+}
+
+model Portal {
+  id                 String    @id @default(uuid()) @db.Uuid
+  name               String    @unique
+  apiKey             String    @unique
+  defaultCallbackUrl String?
+  defaultLanguage    String    @default("en-IN")
+  defaultVoice       String    @default("Polly.Aditi")
+  defaultScript      String?   @db.Text
+  dtmfActions        Json      @default("[]")
+  isActive           Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  callLogs           CallLog[]
+}
+
+model CallLog {
+  id                String            @id @default(uuid()) @db.Uuid
+  portalId          String            @db.Uuid
+  portal            Portal            @relation(fields: [portalId], references: [id], onDelete: Restrict)
+  referenceId       String
+  idempotencyKey    String?           @unique
+  phone             String
+  message           String            @db.Text
+  language          String            @default("en-IN")
+  callbackUrl       String
+  plivoRequestUuid  String?
+  plivoCallUuid     String?
+  digitPressed      String?
+  durationSec       Int               @default(0)
+  estimatedCostInr  Float             @default(0)
+  status            CallStatus        @default(QUEUED)
+  hangupCause       String?
+  recordingUrl      String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  webhookDeliveries WebhookDelivery[]
+
+  @@index([portalId, createdAt])
+  @@index([status])
+  @@index([phone])
+  @@index([referenceId])
+}
+
+model WebhookDelivery {
+  id           String   @id @default(uuid()) @db.Uuid
+  callLogId    String   @db.Uuid
+  callLog      CallLog  @relation(fields: [callLogId], references: [id], onDelete: Cascade)
+  targetUrl    String
+  payload      Json
+  httpStatus   Int?
+  responseBody String?  @db.Text
+  success      Boolean
+  attempts     Int      @default(1)
+  createdAt    DateTime @default(now())
+
+  @@index([callLogId, createdAt])
+}
+
+model SystemConfig {
+  id                  String   @id @default("default")
+  plivoAuthId         String   @default("")
+  plivoAuthToken      String   @default("")
+  plivoFromNumber     String   @default("")
+  plivoTtsVoice       String   @default("Polly.Aditi")
+  skipPlivoSignature  Boolean  @default(true)
+  adminApiKey         String   @default("")
+  baseUrl             String   @default("http://localhost:8080")
+  corsOrigins         String   @default("http://localhost:3000")
+  storageProvider     String   @default("cloudinary")
+  cloudinaryCloudName String   @default("")
+  cloudinaryApiKey    String   @default("")
+  cloudinaryApiSecret String   @default("")
+  gcpProjectId        String   @default("")
+  gcpStorageBucket    String   @default("")
+  updatedAt           DateTime @updatedAt
+}

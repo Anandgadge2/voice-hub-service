@@ -1,0 +1,439 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Check,
+  Code2,
+  Copy,
+  Eye,
+  EyeOff,
+  Hash,
+  Plus,
+  RotateCw,
+  SlidersHorizontal,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { PortalConfigDrawer } from '@/components/PortalConfigDrawer';
+import {
+  createPortal,
+  fetchPortals,
+  fetchSettings,
+  updatePortal,
+  type PortalItem,
+} from '@/lib/api';
+import { LANGUAGE_OPTIONS, PLIVO_VOICE_OPTIONS } from '@/lib/voices';
+
+function maskApiKey(key: string): string {
+  if (key.length <= 14) {
+    return '••••••••••••';
+  }
+  return `${key.slice(0, 10)}••••••••••••${key.slice(-4)}`;
+}
+
+export default function PortalsPage() {
+  const [portals, setPortals] = useState<PortalItem[]>([]);
+  const [baseUrl, setBaseUrl] = useState('http://localhost:8080');
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [snippetPortal, setSnippetPortal] = useState<PortalItem | null>(null);
+  const [configPortal, setConfigPortal] = useState<PortalItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newCallbackUrl, setNewCallbackUrl] = useState('');
+  const [newLanguage, setNewLanguage] = useState('en-IN');
+  const [newVoice, setNewVoice] = useState('Polly.Aditi');
+  const [creating, setCreating] = useState(false);
+
+  const loadPortals = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [res, settings] = await Promise.all([
+        fetchPortals(),
+        fetchSettings().catch(() => null),
+      ]);
+      setPortals(res.items);
+      if (settings?.baseUrl) {
+        setBaseUrl(settings.baseUrl);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch portals');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPortals();
+  }, [loadPortals]);
+
+  const handleCopy = async (id: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
+  };
+
+  const handleToggleActive = async (portal: PortalItem) => {
+    try {
+      const updated = await updatePortal(portal.id, { isActive: !portal.isActive });
+      setPortals((prev) => prev.map((p) => (p.id === portal.id ? updated : p)));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to update portal');
+    }
+  };
+
+  const handleRotateKey = async (portal: PortalItem) => {
+    try {
+      const updated = await updatePortal(portal.id, { rotateKey: true });
+      setPortals((prev) => prev.map((p) => (p.id === portal.id ? updated : p)));
+      setRevealedIds((prev) => ({ ...prev, [portal.id]: true }));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to rotate API key');
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreating(true);
+    setError(null);
+    try {
+      const created = await createPortal({
+        name: newName.trim(),
+        defaultCallbackUrl: newCallbackUrl.trim() || null,
+        defaultLanguage: newLanguage,
+        defaultVoice: newVoice,
+      });
+      setPortals((prev) => [...prev, created]);
+      setRevealedIds((prev) => ({ ...prev, [created.id]: true }));
+      setConfigPortal(created);
+      setNewName('');
+      setNewCallbackUrl('');
+      setShowAddForm(false);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to create portal');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const buildPortalSnippet = (portal: PortalItem): string => `await axios.post(
+  '${baseUrl}/api/v1/calls',
+  {
+    phone: '+919876543210',
+    message: ${JSON.stringify(portal.defaultScript || `Your ${portal.name} alert. Press 1 to confirm.`)},
+    language: '${portal.defaultLanguage || 'en-IN'}',
+    voice: '${portal.defaultVoice || 'Polly.Aditi'}',
+    reference_id: 'YOUR_RECORD_ID',
+    callback_url: '${portal.defaultCallbackUrl || 'https://your-portal.com/api/voice-callback'}',
+  },
+  {
+    timeout: 5000,
+    headers: { 'x-api-key': '${portal.apiKey}' },
+  }
+);`;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+            Portals, Voices & Keypad Triggers
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Assign a dedicated voice, script template, API key, and keypad action rules (1, 2,
+            etc.) per portal
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAddForm((prev) => !prev)}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 self-start sm:self-auto"
+        >
+          {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          {showAddForm ? 'Cancel' : 'Add Portal'}
+        </button>
+      </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-700">
+          {error}
+        </div>
+      )}
+
+      {showAddForm && (
+        <form
+          onSubmit={(e) => void handleCreate(e)}
+          className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-5 gap-4 items-end"
+        >
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Portal Slug Name
+            </label>
+            <input
+              type="text"
+              required
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="e.g. citizen-helpline"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Language</label>
+            <select
+              value={newLanguage}
+              onChange={(e) => setNewLanguage(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Voice</label>
+            <select
+              value={newVoice}
+              onChange={(e) => setNewVoice(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white"
+            >
+              {PLIVO_VOICE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.value}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Default Callback URL
+            </label>
+            <input
+              type="url"
+              value={newCallbackUrl}
+              onChange={(e) => setNewCallbackUrl(e.target.value)}
+              placeholder="https://portal.com/api/voice-callback"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200"
+            />
+          </div>
+          <div>
+            <button
+              type="submit"
+              disabled={creating}
+              className="w-full px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {creating ? 'Creating...' : 'Create & Configure'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+              <tr>
+                <th className="px-5 py-3 font-medium">Portal</th>
+                <th className="px-5 py-3 font-medium">Mapped Voice</th>
+                <th className="px-5 py-3 font-medium">Keypad Triggers (DTMF)</th>
+                <th className="px-5 py-3 font-medium">x-api-key</th>
+                <th className="px-5 py-3 font-medium">Status</th>
+                <th className="px-5 py-3 font-medium text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {portals.length ? (
+                portals.map((portal) => {
+                  const revealed = Boolean(revealedIds[portal.id]);
+                  const rules = Array.isArray(portal.dtmfActions) ? portal.dtmfActions : [];
+                  return (
+                    <tr key={portal.id} className="hover:bg-slate-50/60 align-top">
+                      <td className="px-5 py-3.5">
+                        <div className="font-semibold text-slate-900 capitalize">{portal.name}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                          {portal._count?.callLogs ?? 0} calls logged
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>{portal.defaultVoice || 'Polly.Aditi'}</span>
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 mt-1">
+                          {portal.defaultLanguage || 'en-IN'}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 max-w-[260px]">
+                        {rules.length ? (
+                          <div className="space-y-1">
+                            {rules.map((r) => (
+                              <div
+                                key={r.digit}
+                                className="flex items-center gap-1.5 text-xs text-slate-700"
+                              >
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-800 shrink-0">
+                                  <Hash className="w-2.5 h-2.5" />
+                                  {r.digit}
+                                </span>
+                                <span className="truncate" title={r.label}>
+                                  {r.label}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">No keypad rules set</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-1.5">
+                          <code className="text-xs font-mono bg-slate-100 px-2 py-1 rounded text-slate-800">
+                            {revealed ? portal.apiKey : maskApiKey(portal.apiKey)}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRevealedIds((prev) => ({
+                                ...prev,
+                                [portal.id]: !prev[portal.id],
+                              }))
+                            }
+                            className="p-1 text-slate-400 hover:text-slate-700"
+                            title={revealed ? 'Hide API key' : 'Reveal API key'}
+                          >
+                            {revealed ? (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            ) : (
+                              <Eye className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy(portal.id, portal.apiKey)}
+                            className="p-1 text-slate-400 hover:text-indigo-600"
+                            title="Copy x-api-key"
+                          >
+                            {copiedId === portal.id ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleActive(portal)}
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                            portal.isActive
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {portal.isActive ? 'Active' : 'Inactive'}
+                        </button>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setConfigPortal(portal)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700"
+                          >
+                            <SlidersHorizontal className="w-3 h-3" />
+                            Voice & Triggers
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSnippetPortal((prev) => (prev?.id === portal.id ? null : portal))
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-100"
+                          >
+                            <Code2 className="w-3 h-3" />
+                            Code
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleRotateKey(portal)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-100"
+                            title="Rotate API Key"
+                          >
+                            <RotateCw className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={6} className="px-5 py-8 text-center text-xs text-slate-500">
+                    {loading ? 'Loading portals...' : 'No portals registered yet.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {snippetPortal && (
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 capitalize">
+                {snippetPortal.name} — Axios Trigger Code
+              </h2>
+              <p className="text-xs text-slate-500">
+                Uses {snippetPortal.defaultVoice} ({snippetPortal.defaultLanguage}) and this
+                portal&apos;s keypad trigger rules
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void handleCopy(`snippet-${snippetPortal.id}`, buildPortalSnippet(snippetPortal))
+                }
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700"
+              >
+                {copiedId === `snippet-${snippetPortal.id}` ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                {copiedId === `snippet-${snippetPortal.id}` ? 'Copied' : 'Copy Code'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSnippetPortal(null)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <pre className="p-4 rounded-lg bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
+            {buildPortalSnippet(snippetPortal)}
+          </pre>
+        </div>
+      )}
+
+      <PortalConfigDrawer
+        portal={configPortal}
+        onClose={() => setConfigPortal(null)}
+        onSaved={(updated) => {
+          setPortals((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        }}
+      />
+    </div>
+  );
+}
