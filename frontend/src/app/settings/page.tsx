@@ -316,8 +316,8 @@ export default function SettingsPage() {
             </p>
           </div>
 
-          <div className="flex items-center justify-between p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-            <div>
+          <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200 min-w-0">
+            <div className="min-w-0">
               <div className="text-xs font-semibold text-slate-800">SKIP_PLIVO_SIGNATURE</div>
               <div className="text-[11px] text-slate-500 mt-0.5">
                 Bypass V3 signature checks during local ngrok dev (always enforced in production)
@@ -327,17 +327,17 @@ export default function SettingsPage() {
               type="checkbox"
               checked={form.skipPlivoSignature}
               onChange={(e) => setForm({ ...form, skipPlivoSignature: e.target.checked })}
-              className="w-4 h-4 accent-indigo-600 cursor-pointer"
+              className="w-4 h-4 shrink-0 accent-indigo-600 cursor-pointer"
             />
           </div>
         </div>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <HardDrive className="w-4 h-4 text-indigo-600" />
-            Audio Storage Provider (Future Sarvam TTS / Recordings)
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 min-w-0">
+            <HardDrive className="w-4 h-4 text-indigo-600 shrink-0" />
+            <span>Audio Storage Provider (Future Sarvam TTS / Recordings)</span>
           </div>
           <select
             value={form.storageProvider}
@@ -347,7 +347,7 @@ export default function SettingsPage() {
                 storageProvider: e.target.value === 'gcp' ? 'gcp' : 'cloudinary',
               })
             }
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white"
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white self-start sm:self-auto"
           >
             <option value="cloudinary">STORAGE_PROVIDER = cloudinary</option>
             <option value="gcp">STORAGE_PROVIDER = gcp</option>
