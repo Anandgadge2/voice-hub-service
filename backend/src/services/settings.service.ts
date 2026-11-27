@@ -18,7 +18,19 @@ export interface RuntimeSettings {
   gcpStorageBucket: string;
 }
 
+const SETTINGS_CACHE_TTL_MS = 15_000;
+let cachedSettings: RuntimeSettings | null = null;
+let cacheExpiresAt = 0;
+
 export async function getRuntimeSettings(): Promise<RuntimeSettings> {
+  if (
+    process.env.NODE_ENV !== 'test' &&
+    cachedSettings &&
+    Date.now() < cacheExpiresAt
+  ) {
+    return cachedSettings;
+  }
+
   const env = getEnv();
   const fallback: RuntimeSettings = {
     plivoAuthId: env.PLIVO_AUTH_ID,
@@ -42,10 +54,12 @@ export async function getRuntimeSettings(): Promise<RuntimeSettings> {
       where: { id: 'default' },
     });
     if (!row) {
+      cachedSettings = fallback;
+      cacheExpiresAt = Date.now() + SETTINGS_CACHE_TTL_MS;
       return fallback;
     }
 
-    return {
+    const resolved: RuntimeSettings = {
       plivoAuthId: row.plivoAuthId || fallback.plivoAuthId,
       plivoAuthToken: row.plivoAuthToken || fallback.plivoAuthToken,
       plivoFromNumber: row.plivoFromNumber || fallback.plivoFromNumber,
@@ -61,6 +75,9 @@ export async function getRuntimeSettings(): Promise<RuntimeSettings> {
       gcpProjectId: row.gcpProjectId || fallback.gcpProjectId,
       gcpStorageBucket: row.gcpStorageBucket || fallback.gcpStorageBucket,
     };
+    cachedSettings = resolved;
+    cacheExpiresAt = Date.now() + SETTINGS_CACHE_TTL_MS;
+    return resolved;
   } catch {
     return fallback;
   }
@@ -69,6 +86,8 @@ export async function getRuntimeSettings(): Promise<RuntimeSettings> {
 export async function updateRuntimeSettings(
   patch: Partial<RuntimeSettings>
 ): Promise<RuntimeSettings> {
+  cachedSettings = null;
+  cacheExpiresAt = 0;
   const current = await getRuntimeSettings();
   const next: RuntimeSettings = {
     ...current,
@@ -84,5 +103,7 @@ export async function updateRuntimeSettings(
     },
   });
 
+  cachedSettings = next;
+  cacheExpiresAt = Date.now() + SETTINGS_CACHE_TTL_MS;
   return next;
 }

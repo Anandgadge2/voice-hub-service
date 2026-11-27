@@ -101,6 +101,29 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
     return Math.max(1, Math.round(words / 2.3));
   }, [previewText]);
 
+  const activeRule = dtmfActions[activeRuleIndex];
+  const portalName = portal?.name ?? 'portal';
+  const sampleCallbackPreview = useMemo(() => {
+    const rule = activeRule ?? dtmfActions[0];
+    return JSON.stringify(
+      {
+        event: 'call.dtmf',
+        callId: 'uuid-call-id',
+        referenceId: 'RECORD_ID',
+        portalName,
+        phone: '+919876543210',
+        digitPressed: rule?.digit ?? '1',
+        actionType: rule?.actionType ?? 'CALLBACK_WEBHOOK',
+        actionLabel: rule?.label ?? 'Action',
+        actionKey: rule?.actionKey || null,
+        actionPayload: rule?.callbackPayload ?? null,
+        metadata: { userId: 42 },
+      },
+      null,
+      2
+    );
+  }, [activeRule, dtmfActions, portalName]);
+
   if (!portal) return null;
 
   const copyText = async (field: string, value: string) => {
@@ -236,28 +259,6 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
       setSaving(false);
     }
   };
-
-  const activeRule = dtmfActions[activeRuleIndex];
-  const sampleCallbackPreview = useMemo(() => {
-    const rule = activeRule ?? dtmfActions[0];
-    return JSON.stringify(
-      {
-        event: 'call.dtmf',
-        callId: 'uuid-call-id',
-        referenceId: 'RECORD_ID',
-        portalName: portal.name,
-        phone: '+919876543210',
-        digitPressed: rule?.digit ?? '1',
-        actionType: rule?.actionType ?? 'CALLBACK_WEBHOOK',
-        actionLabel: rule?.label ?? 'Action',
-        actionKey: rule?.actionKey || null,
-        actionPayload: rule?.callbackPayload ?? null,
-        metadata: { userId: 42 },
-      },
-      null,
-      2
-    );
-  }, [activeRule, dtmfActions, portal.name]);
 
   return (
     <div

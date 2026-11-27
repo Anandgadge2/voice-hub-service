@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Search } from 'lucide-react';
 import { CallDrawer } from '@/components/CallDrawer';
+import { Pagination } from '@/components/Pagination';
 import { DigitPill, StatusBadge, WebhookStatusBadge } from '@/components/StatusBadge';
 import {
   fetchCallById,
   fetchCalls,
   fetchPortals,
+  getCachedCalls,
+  getCachedPortals,
   type CallLogItem,
   type PortalItem,
 } from '@/lib/api';
@@ -15,39 +18,64 @@ import {
 const STATUS_OPTIONS = ['QUEUED', 'ANSWERED', 'COMPLETED', 'NO_ANSWER', 'FAILED'] as const;
 
 export default function CallsPage() {
-  const [calls, setCalls] = useState<CallLogItem[]>([]);
-  const [portals, setPortals] = useState<PortalItem[]>([]);
+  const initialCalls = getCachedCalls({ page: 1, limit: 20 });
+  const initialPortals = getCachedPortals();
+
+  const [calls, setCalls] = useState<CallLogItem[]>(initialCalls?.items ?? []);
+  const [portals, setPortals] = useState<PortalItem[]>(initialPortals?.items ?? []);
   const [selectedCall, setSelectedCall] = useState<CallLogItem | null>(null);
 
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [portalId, setPortalId] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [limit, setLimit] = useState(20);
+  const [totalPages, setTotalPages] = useState(initialCalls?.pagination.totalPages ?? 1);
+  const [total, setTotal] = useState(initialCalls?.pagination.total ?? 0);
+  const [loading, setLoading] = useState(!initialCalls);
   const [error, setError] = useState<string | null>(null);
 
-  const loadCalls = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchCalls({
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setPage(1);
+      setSearch(searchInput.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const loadCalls = useCallback(
+    async (force = false) => {
+      const queryParams = {
         page,
-        limit: 20,
-        q: search.trim() || undefined,
+        limit,
+        q: search || undefined,
         portalId: portalId || undefined,
         status: status || undefined,
-      });
-      setCalls(res.items);
-      setTotalPages(res.pagination.totalPages);
-      setTotal(res.pagination.total);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load call logs');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search, portalId, status]);
+      };
+      const cached = getCachedCalls(queryParams);
+      if (cached && !force) {
+        setCalls(cached.items);
+        setTotalPages(cached.pagination.totalPages);
+        setTotal(cached.pagination.total);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const res = await fetchCalls(queryParams, { force });
+        setCalls(res.items);
+        setTotalPages(res.pagination.totalPages);
+        setTotal(res.pagination.total);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Failed to load call logs');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [page, limit, search, portalId, status]
+  );
 
   useEffect(() => {
     void fetchPortals()
@@ -56,7 +84,7 @@ export default function CallsPage() {
   }, []);
 
   useEffect(() => {
-    void loadCalls();
+    void loadCalls(false);
   }, [loadCalls]);
 
   const handleInspect = async (call: CallLogItem) => {
@@ -80,7 +108,7 @@ export default function CallsPage() {
         </div>
         <button
           type="button"
-          onClick={() => void loadCalls()}
+          onClick={() => void loadCalls(true)}
           disabled={loading}
           className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 self-start sm:self-auto"
         >
@@ -94,11 +122,8 @@ export default function CallsPage() {
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            value={search}
-            onChange={(e) => {
-              setPage(1);
-              setSearch(e.target.value);
-            }}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search phone (+91...) or reference_id..."
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           />
@@ -170,7 +195,7 @@ export default function CallsPage() {
                     <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
                       {new Date(call.createdAt).toLocaleString()}
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-800 capitalize">
+                    <td className="px-4 py-3 font-medium text-slate-800 capitalize whitespace-nowrap">
                       {call.portal?.name ?? '—'}
                     </td>
                     <td
@@ -182,27 +207,37 @@ export default function CallsPage() {
                     <td className="px-4 py-3 font-mono text-xs text-slate-800 whitespace-nowrap">
                       {call.phone}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <StatusBadge status={call.status} />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <DigitPill digit={call.digitPressed} />
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
                       {call.durationSec}s
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-800">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-800 whitespace-nowrap">
                       ₹{call.estimatedCostInr.toFixed(2)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <WebhookStatusBadge deliveries={call.webhookDeliveries} />
                     </td>
+                  </tr>
+                ))
+              ) : loading ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={idx} className="animate-pulse">
+                    {Array.from({ length: 9 }).map((__, colIdx) => (
+                      <td key={colIdx} className="px-4 py-3.5">
+                        <div className="h-3.5 bg-slate-100 rounded w-20" />
+                      </td>
+                    ))}
                   </tr>
                 ))
               ) : (
                 <tr>
                   <td colSpan={9} className="px-4 py-10 text-center text-xs text-slate-500">
-                    {loading ? 'Loading call logs...' : 'No calls match your current filters.'}
+                    No calls match your current filters.
                   </td>
                 </tr>
               )}
@@ -210,29 +245,18 @@ export default function CallsPage() {
           </table>
         </div>
 
-        <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
-          <span>
-            Showing page {page} of {totalPages} ({total} total calls)
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1 rounded border border-slate-200 bg-white text-slate-700 disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              className="px-2.5 py-1 rounded border border-slate-200 bg-white text-slate-700 disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
-        </div>
+        <Pagination
+          page={page}
+          limit={limit}
+          total={total}
+          totalPages={totalPages}
+          itemLabel="calls"
+          onPageChange={setPage}
+          onLimitChange={(nextLimit) => {
+            setPage(1);
+            setLimit(nextLimit);
+          }}
+        />
       </div>
 
       <CallDrawer

@@ -7,6 +7,8 @@ import {
   fetchPortals,
   fetchSettings,
   getApiErrorMessage,
+  getCachedPortals,
+  getCachedSettings,
   triggerTestCall,
   type CallLogItem,
   type PortalItem,
@@ -77,13 +79,19 @@ const PRESETS: PresetConfig[] = [
 ];
 
 export default function TestCallerPage() {
-  const [portals, setPortals] = useState<PortalItem[]>([]);
-  const [portalId, setPortalId] = useState('');
+  const cachedPortals = getCachedPortals()?.items ?? [];
+  const cachedSettings = getCachedSettings();
+  const firstPortal = cachedPortals[0];
+
+  const [portals, setPortals] = useState<PortalItem[]>(cachedPortals);
+  const [portalId, setPortalId] = useState(firstPortal?.id ?? '');
   const [phone, setPhone] = useState('+919876543210');
-  const [language, setLanguage] = useState('en-IN');
-  const [voice, setVoice] = useState('Polly.Aditi');
+  const [language, setLanguage] = useState(firstPortal?.defaultLanguage || 'en-IN');
+  const [voice, setVoice] = useState(
+    firstPortal?.defaultVoice || cachedSettings?.plivoTtsVoice || 'Polly.Aditi'
+  );
   const [referenceId, setReferenceId] = useState('65f0c1e8a1b2c3d4e5f60789');
-  const [message, setMessage] = useState(PRESETS[0].message);
+  const [message, setMessage] = useState(firstPortal?.defaultScript || PRESETS[0].message);
   const [variablesJson, setVariablesJson] = useState(PRESETS[0].variablesJson);
   const [callbackUrl, setCallbackUrl] = useState(LOCAL_TEST_CALLBACK_URL);
 

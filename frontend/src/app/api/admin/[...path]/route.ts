@@ -46,7 +46,7 @@ async function proxyRequest(
       method: request.method,
       url: targetUrl,
       data,
-      timeout: 5000,
+      timeout: 15000,
       headers: {
         'Content-Type': 'application/json',
         'x-admin-key': adminApiKey,

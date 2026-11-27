@@ -20,6 +20,8 @@ import {
   fetchCallById,
   fetchCalls,
   fetchStats,
+  getCachedCalls,
+  getCachedStats,
   type AdminStats,
   type CallLogItem,
 } from '@/lib/api';
@@ -33,20 +35,25 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function OverviewPage() {
-  const [stats, setStats] = useState<AdminStats | null>(null);
-  const [recentCalls, setRecentCalls] = useState<CallLogItem[]>([]);
+  const initialStats = getCachedStats();
+  const initialCalls = getCachedCalls({ page: 1, limit: 10 });
+
+  const [stats, setStats] = useState<AdminStats | null>(initialStats);
+  const [recentCalls, setRecentCalls] = useState<CallLogItem[]>(initialCalls?.items ?? []);
   const [selectedCall, setSelectedCall] = useState<CallLogItem | null>(null);
   const [hoveredDay, setHoveredDay] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialStats || !initialCalls);
   const [error, setError] = useState<string | null>(null);
 
-  const loadOverview = useCallback(async () => {
-    setLoading(true);
+  const loadOverview = useCallback(async (force = false) => {
+    if (!getCachedStats() || force) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [statsRes, callsRes] = await Promise.all([
-        fetchStats(),
-        fetchCalls({ page: 1, limit: 10 }),
+        fetchStats({ force }),
+        fetchCalls({ page: 1, limit: 10 }, { force }),
       ]);
       setStats(statsRes);
       setRecentCalls(callsRes.items);
@@ -62,7 +69,7 @@ export default function OverviewPage() {
   }, []);
 
   useEffect(() => {
-    void loadOverview();
+    void loadOverview(false);
   }, [loadOverview]);
 
   const handleInspectCall = async (call: CallLogItem) => {
@@ -109,7 +116,7 @@ export default function OverviewPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => void loadOverview()}
+            onClick={() => void loadOverview(true)}
             disabled={loading}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >

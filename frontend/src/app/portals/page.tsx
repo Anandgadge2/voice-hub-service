@@ -9,36 +9,52 @@ import {
   EyeOff,
   Hash,
   Plus,
+  RefreshCw,
   RotateCw,
+  Search,
   SlidersHorizontal,
   Volume2,
   X,
 } from 'lucide-react';
+import { Pagination } from '@/components/Pagination';
 import { PortalConfigDrawer } from '@/components/PortalConfigDrawer';
 import {
   createPortal,
-  fetchPortals,
+  fetchPortalsPage,
   fetchSettings,
+  getCachedPortalsPage,
+  getCachedSettings,
   updatePortal,
   type PortalItem,
 } from '@/lib/api';
 import { LANGUAGE_OPTIONS, PLIVO_VOICE_OPTIONS } from '@/lib/voices';
 
 function maskApiKey(key: string): string {
-  if (key.length <= 14) {
+  if (!key || key.length <= 14) {
     return '••••••••••••';
   }
   return `${key.slice(0, 10)}••••••••••••${key.slice(-4)}`;
 }
 
 export default function PortalsPage() {
-  const [portals, setPortals] = useState<PortalItem[]>([]);
-  const [baseUrl, setBaseUrl] = useState('http://localhost:8080');
+  const initialPage = getCachedPortalsPage({ page: 1, limit: 10 });
+  const initialSettings = getCachedSettings();
+
+  const [portals, setPortals] = useState<PortalItem[]>(initialPage?.items ?? []);
+  const [baseUrl, setBaseUrl] = useState(initialSettings?.baseUrl || 'http://localhost:8080');
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [snippetPortal, setSnippetPortal] = useState<PortalItem | null>(null);
   const [configPortal, setConfigPortal] = useState<PortalItem | null>(null);
-  const [loading, setLoading] = useState(true);
+
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [totalPages, setTotalPages] = useState(initialPage?.pagination.totalPages ?? 1);
+  const [total, setTotal] = useState(initialPage?.pagination.total ?? 0);
+
+  const [loading, setLoading] = useState(!initialPage);
   const [error, setError] = useState<string | null>(null);
 
   const [showAddForm, setShowAddForm] = useState(false);
@@ -48,27 +64,49 @@ export default function PortalsPage() {
   const [newVoice, setNewVoice] = useState('Polly.Aditi');
   const [creating, setCreating] = useState(false);
 
-  const loadPortals = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [res, settings] = await Promise.all([
-        fetchPortals(),
-        fetchSettings().catch(() => null),
-      ]);
-      setPortals(res.items);
-      if (settings?.baseUrl) {
-        setBaseUrl(settings.baseUrl);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setPage(1);
+      setSearch(searchInput.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const loadPortals = useCallback(
+    async (force = false) => {
+      const params = { page, limit, q: search || undefined };
+      const cached = getCachedPortalsPage(params);
+      if (cached && !force) {
+        setPortals(cached.items);
+        setTotalPages(cached.pagination.totalPages);
+        setTotal(cached.pagination.total);
+        setLoading(false);
+      } else {
+        setLoading(true);
       }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch portals');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      setError(null);
+      try {
+        const [res, settings] = await Promise.all([
+          fetchPortalsPage(params, { force }),
+          fetchSettings().catch(() => null),
+        ]);
+        setPortals(res.items);
+        setTotalPages(res.pagination.totalPages);
+        setTotal(res.pagination.total);
+        if (settings?.baseUrl) {
+          setBaseUrl(settings.baseUrl);
+        }
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch portals');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [page, limit, search]
+  );
 
   useEffect(() => {
-    void loadPortals();
+    void loadPortals(false);
   }, [loadPortals]);
 
   const handleCopy = async (id: string, text: string) => {
@@ -107,12 +145,12 @@ export default function PortalsPage() {
         defaultLanguage: newLanguage,
         defaultVoice: newVoice,
       });
-      setPortals((prev) => [...prev, created]);
       setRevealedIds((prev) => ({ ...prev, [created.id]: true }));
       setConfigPortal(created);
       setNewName('');
       setNewCallbackUrl('');
       setShowAddForm(false);
+      await loadPortals(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to create portal');
     } finally {
@@ -141,21 +179,42 @@ export default function PortalsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-            Portals, Voices & Keypad Triggers
+            Portals, Voices &amp; Keypad Triggers
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Assign a dedicated voice, script template, API key, and keypad action rules (1, 2,
             etc.) per portal
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAddForm((prev) => !prev)}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 self-start sm:self-auto"
-        >
-          {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          {showAddForm ? 'Cancel' : 'Add Portal'}
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search portals..."
+              className="pl-8 pr-3 py-2 text-sm rounded-lg border border-slate-200 bg-white w-44 sm:w-52 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadPortals(true)}
+            disabled={loading}
+            title="Refresh portals"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAddForm((prev) => !prev)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 whitespace-nowrap shrink-0"
+          >
+            {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            {showAddForm ? 'Cancel' : 'Add Portal'}
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -226,7 +285,7 @@ export default function PortalsPage() {
             <button
               type="submit"
               disabled={creating}
-              className="w-full px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="w-full px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 whitespace-nowrap"
             >
               {creating ? 'Creating...' : 'Create & Configure'}
             </button>
@@ -239,12 +298,12 @@ export default function PortalsPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
               <tr>
-                <th className="px-5 py-3 font-medium">Portal</th>
-                <th className="px-5 py-3 font-medium">Mapped Voice</th>
-                <th className="px-5 py-3 font-medium">Keypad Triggers (DTMF)</th>
-                <th className="px-5 py-3 font-medium">x-api-key</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium text-right">Actions</th>
+                <th className="px-5 py-3 font-medium whitespace-nowrap">Portal</th>
+                <th className="px-5 py-3 font-medium whitespace-nowrap">Mapped Voice</th>
+                <th className="px-5 py-3 font-medium whitespace-nowrap">Keypad Triggers (DTMF)</th>
+                <th className="px-5 py-3 font-medium whitespace-nowrap">x-api-key</th>
+                <th className="px-5 py-3 font-medium whitespace-nowrap">Status</th>
+                <th className="px-5 py-3 font-medium text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -254,14 +313,14 @@ export default function PortalsPage() {
                   const rules = Array.isArray(portal.dtmfActions) ? portal.dtmfActions : [];
                   return (
                     <tr key={portal.id} className="hover:bg-slate-50/60 align-top">
-                      <td className="px-5 py-3.5">
+                      <td className="px-5 py-4 min-w-[170px]">
                         <div className="font-semibold text-slate-900 capitalize">{portal.name}</div>
                         <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
                           {portal._count?.callLogs ?? 0} calls logged
                         </div>
-                        <div className="mt-1 flex items-center gap-1.5">
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${
+                            className={`inline-flex items-center whitespace-nowrap text-[11px] font-medium px-2 py-0.5 rounded-md border ${
                               portal.callbackSecret
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -270,31 +329,31 @@ export default function PortalsPage() {
                             {portal.callbackSecret ? 'HMAC Signed' : 'No Secret'}
                           </span>
                           {portal.fallbackOnMissed && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                            <span className="inline-flex items-center whitespace-nowrap text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
                               Missed Fallback
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="px-5 py-3.5">
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
-                          <Volume2 className="w-3.5 h-3.5" />
+                      <td className="px-5 py-4 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                          <Volume2 className="w-3.5 h-3.5 shrink-0" />
                           <span>{portal.defaultVoice || 'Polly.Aditi'}</span>
                         </div>
-                        <div className="text-[11px] font-mono text-slate-500 mt-1">
+                        <div className="text-[11px] font-mono text-slate-500 mt-1.5">
                           {portal.defaultLanguage || 'en-IN'}
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 max-w-[260px]">
+                      <td className="px-5 py-4 min-w-[230px] max-w-[300px]">
                         {rules.length ? (
-                          <div className="space-y-1">
+                          <div className="space-y-1.5">
                             {rules.map((r) => (
                               <div
                                 key={r.digit}
-                                className="flex items-center gap-1.5 text-xs text-slate-700"
+                                className="flex items-center gap-2 text-xs text-slate-700"
                               >
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-800 shrink-0">
-                                  <Hash className="w-2.5 h-2.5" />
+                                <span className="inline-flex items-center justify-center gap-0.5 min-w-[32px] px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-800 shrink-0">
+                                  <Hash className="w-2.5 h-2.5 text-slate-500" />
                                   {r.digit}
                                 </span>
                                 <span className="truncate" title={r.label}>
@@ -307,9 +366,9 @@ export default function PortalsPage() {
                           <span className="text-xs text-slate-400">No keypad rules set</span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-1.5">
-                          <code className="text-xs font-mono bg-slate-100 px-2 py-1 rounded text-slate-800">
+                      <td className="px-5 py-4 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <code className="text-xs font-mono bg-slate-100 px-2.5 py-1 rounded-md text-slate-800 whitespace-nowrap">
                             {revealed ? portal.apiKey : maskApiKey(portal.apiKey)}
                           </code>
                           <button
@@ -320,7 +379,7 @@ export default function PortalsPage() {
                                 [portal.id]: !prev[portal.id],
                               }))
                             }
-                            className="p-1 text-slate-400 hover:text-slate-700"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                             title={revealed ? 'Hide API key' : 'Reveal API key'}
                           >
                             {revealed ? (
@@ -332,7 +391,7 @@ export default function PortalsPage() {
                           <button
                             type="button"
                             onClick={() => void handleCopy(portal.id, portal.apiKey)}
-                            className="p-1 text-slate-400 hover:text-indigo-600"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-slate-100"
                             title="Copy x-api-key"
                           >
                             {copiedId === portal.id ? (
@@ -343,62 +402,87 @@ export default function PortalsPage() {
                           </button>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="px-5 py-4 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => void handleToggleActive(portal)}
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                          className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
                             portal.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                           }`}
                         >
                           {portal.isActive ? 'Active' : 'Inactive'}
                         </button>
                       </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-1.5">
+                      <td className="px-5 py-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => setConfigPortal(portal)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 whitespace-nowrap shrink-0 transition-colors"
                           >
-                            <SlidersHorizontal className="w-3 h-3" />
-                            Voice & Triggers
+                            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                            <span>Voice &amp; Triggers</span>
                           </button>
                           <button
                             type="button"
                             onClick={() =>
                               setSnippetPortal((prev) => (prev?.id === portal.id ? null : portal))
                             }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-100"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 transition-colors"
                           >
-                            <Code2 className="w-3 h-3" />
-                            Code
+                            <Code2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Code</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleRotateKey(portal)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-100"
+                            className="inline-flex items-center justify-center p-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-100 shrink-0 transition-colors"
                             title="Rotate API Key"
                           >
-                            <RotateCw className="w-3 h-3" />
+                            <RotateCw className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
                     </tr>
                   );
                 })
+              ) : loading ? (
+                Array.from({ length: 3 }).map((_, idx) => (
+                  <tr key={idx} className="animate-pulse">
+                    {Array.from({ length: 6 }).map((__, colIdx) => (
+                      <td key={colIdx} className="px-5 py-4">
+                        <div className="h-4 bg-slate-100 rounded w-24" />
+                      </td>
+                    ))}
+                  </tr>
+                ))
               ) : (
                 <tr>
-                  <td colSpan={6} className="px-5 py-8 text-center text-xs text-slate-500">
-                    {loading ? 'Loading portals...' : 'No portals registered yet.'}
+                  <td colSpan={6} className="px-5 py-10 text-center text-xs text-slate-500">
+                    {search
+                      ? 'No portals match your search.'
+                      : 'No portals registered yet.'}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          page={page}
+          limit={limit}
+          total={total}
+          totalPages={totalPages}
+          itemLabel="portals"
+          onPageChange={setPage}
+          onLimitChange={(nextLimit) => {
+            setPage(1);
+            setLimit(nextLimit);
+          }}
+        />
       </div>
 
       {snippetPortal && (

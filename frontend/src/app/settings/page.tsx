@@ -16,6 +16,7 @@ import {
 import {
   fetchSettings,
   getApiErrorMessage,
+  getCachedSettings,
   testSettingsConnections,
   updateSettings,
   type RuntimeSettings,
@@ -24,8 +25,9 @@ import {
 import { PLIVO_VOICE_OPTIONS } from '@/lib/voices';
 
 export default function SettingsPage() {
-  const [form, setForm] = useState<RuntimeSettings | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialSettings = getCachedSettings();
+  const [form, setForm] = useState<RuntimeSettings | null>(initialSettings);
+  const [loading, setLoading] = useState(!initialSettings);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -34,7 +36,9 @@ export default function SettingsPage() {
   const [showSecrets, setShowSecrets] = useState<Record<string, boolean>>({});
 
   const loadSettings = useCallback(async () => {
-    setLoading(true);
+    if (!getCachedSettings()) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const data = await fetchSettings();

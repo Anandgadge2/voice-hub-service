@@ -144,10 +144,52 @@ adminRouter.post(
   })
 );
 
+const listPortalsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  q: z.string().trim().optional(),
+});
+
 adminRouter.get(
   '/portals',
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const { page, limit, q } = listPortalsQuerySchema.parse(req.query);
+    const where: Prisma.PortalWhereInput = q
+      ? { name: { contains: q, mode: 'insensitive' } }
+      : {};
+
+    if (page !== undefined || limit !== undefined) {
+      const effectivePage = page ?? 1;
+      const effectiveLimit = limit ?? 10;
+      const skip = (effectivePage - 1) * effectiveLimit;
+
+      const [items, total] = await Promise.all([
+        prisma.portal.findMany({
+          where,
+          orderBy: { createdAt: 'asc' },
+          skip,
+          take: effectiveLimit,
+          include: {
+            _count: { select: { callLogs: true } },
+          },
+        }),
+        prisma.portal.count({ where }),
+      ]);
+
+      res.status(200).json({
+        items,
+        pagination: {
+          page: effectivePage,
+          limit: effectiveLimit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / effectiveLimit)),
+        },
+      });
+      return;
+    }
+
     const portals = await prisma.portal.findMany({
+      where,
       orderBy: { createdAt: 'asc' },
       include: {
         _count: { select: { callLogs: true } },

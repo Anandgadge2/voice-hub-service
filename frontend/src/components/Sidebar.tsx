@@ -16,7 +16,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import { fetchHealth } from '@/lib/api';
+import { fetchHealth, prefetchRouteData } from '@/lib/api';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Overview & Analytics', shortLabel: 'Overview', icon: LayoutDashboard },
@@ -74,9 +74,11 @@ export function Sidebar() {
     };
     void check();
     const timer = setInterval(() => void check(), 30000);
+    const warmup = setTimeout(() => prefetchRouteData(), 300);
     return () => {
       active = false;
       clearInterval(timer);
+      clearTimeout(warmup);
     };
   }, []);
 
@@ -175,6 +177,8 @@ export function Sidebar() {
               key={item.href}
               href={item.href}
               onClick={() => setMobileOpen(false)}
+              onMouseEnter={() => prefetchRouteData(item.href)}
+              onFocus={() => prefetchRouteData(item.href)}
               title={isCollapsedDesktop ? item.label : undefined}
               className={`group flex items-center ${
                 isCollapsedDesktop ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2.5'
