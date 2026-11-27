@@ -91,7 +91,7 @@ async function main(): Promise<void> {
     skipPlivoSignature: process.env.SKIP_PLIVO_SIGNATURE !== 'false',
     adminApiKey:
       process.env.ADMIN_API_KEY || 'vh_admin_dbaafadc83569337a3aaeb987aea5551a7d6b3d76a575f6e',
-    baseUrl: process.env.BASE_URL || 'https://occupancy-rambling-chivalry.ngrok-free.dev',
+    baseUrl: process.env.BASE_URL || 'http://localhost:8080',
     corsOrigins:
       process.env.CORS_ORIGINS || 'http://localhost:3000,https://voice-frontend-pugarch.vercel.app',
     storageProvider: process.env.STORAGE_PROVIDER || 'cloudinary',

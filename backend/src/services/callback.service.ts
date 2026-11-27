@@ -110,13 +110,33 @@ export async function dispatchCallback(
   });
 }
 
+function registerBackgroundTask(promise: Promise<unknown>): void {
+  const ctxSymbol = Symbol.for('@vercel/request-context');
+  const store = globalThis as Record<
+    symbol,
+    { get?: () => { waitUntil?: (task: Promise<unknown>) => void } } | undefined
+  >;
+  const waitUntil = store[ctxSymbol]?.get?.()?.waitUntil;
+  if (typeof waitUntil === 'function') {
+    waitUntil(promise);
+  }
+}
+
 export function dispatchCallbackAsync(
   callLog: CallLog,
   options?: CallbackDispatchOptions
 ): void {
-  setImmediate(() => {
-    void dispatchCallback(callLog, 1, options).catch((error: unknown) => {
+  const run = () => {
+    const task = dispatchCallback(callLog, 1, options).catch((error: unknown) => {
       console.error(`[CallbackService] Async dispatch failed for call ${callLog.id}:`, error);
     });
-  });
+    registerBackgroundTask(task);
+  };
+
+  if (process.env.VERCEL === '1') {
+    run();
+    return;
+  }
+
+  setImmediate(run);
 }

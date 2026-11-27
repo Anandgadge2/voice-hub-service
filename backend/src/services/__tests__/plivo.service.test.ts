@@ -12,6 +12,7 @@ import {
   buildAnswerXml,
   buildDtmfXml,
   calculateEstimatedCostInr,
+  resolveEffectiveBaseUrl,
   sanitizeSpeakText,
 } from '../plivo.service';
 
@@ -80,5 +81,21 @@ describe('plivo.service', () => {
     expect(calculateEstimatedCostInr(60)).toBe(0.38);
     expect(calculateEstimatedCostInr(61)).toBe(0.76);
     expect(calculateEstimatedCostInr(120)).toBe(0.76);
+  });
+
+  it('overrides stale localhost/ngrok baseUrl when running on Vercel', () => {
+    process.env.VERCEL = '1';
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = 'voice-backend-pugarch.vercel.app';
+    delete process.env.BASE_URL;
+
+    expect(resolveEffectiveBaseUrl('https://occupancy-rambling-chivalry.ngrok-free.dev')).toBe(
+      'https://voice-backend-pugarch.vercel.app'
+    );
+    expect(resolveEffectiveBaseUrl('http://localhost:8080')).toBe(
+      'https://voice-backend-pugarch.vercel.app'
+    );
+    expect(resolveEffectiveBaseUrl('https://custom.example.com/')).toBe(
+      'https://custom.example.com'
+    );
   });
 });

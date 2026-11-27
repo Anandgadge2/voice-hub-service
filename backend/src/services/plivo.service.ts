@@ -51,6 +51,29 @@ export function resolveTtsVoice(voice: string | undefined, defaultVoice: string)
   return fallback && fallback !== 'DEFAULT' ? fallback : undefined;
 }
 
+export function resolveEffectiveBaseUrl(configuredBaseUrl: string): string {
+  const trimmed = configuredBaseUrl.trim().replace(/\/+$/, '');
+  const isVercel = process.env.VERCEL === '1';
+  const isLocalOrNgrok = /^https?:\/\/(localhost|127\.0\.0\.1|.*\.ngrok[-a-z0-9.]*)/i.test(trimmed);
+
+  if (isVercel && (!trimmed || isLocalOrNgrok)) {
+    const envBaseUrl = process.env.BASE_URL?.trim().replace(/\/+$/, '');
+    if (envBaseUrl && !/^https?:\/\/(localhost|127\.0\.0\.1|.*\.ngrok[-a-z0-9.]*)/i.test(envBaseUrl)) {
+      console.warn(`[Plivo] Ignoring stale baseUrl "${trimmed}" on Vercel; using BASE_URL "${envBaseUrl}"`);
+      return envBaseUrl;
+    }
+    const vercelHost =
+      process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || process.env.VERCEL_URL?.trim();
+    if (vercelHost) {
+      const resolved = `https://${vercelHost.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+      console.warn(`[Plivo] Ignoring stale baseUrl "${trimmed}" on Vercel; using "${resolved}"`);
+      return resolved;
+    }
+  }
+
+  return trimmed;
+}
+
 export function buildAnswerXmlWithConfig(params: {
   callId: string;
   message: string;
@@ -59,7 +82,7 @@ export function buildAnswerXmlWithConfig(params: {
   baseUrl: string;
   defaultVoice: string;
 }): string {
-  const baseUrl = params.baseUrl.replace(/\/+$/, '');
+  const baseUrl = resolveEffectiveBaseUrl(params.baseUrl);
   const language = params.language || 'en-IN';
   const voice = resolveTtsVoice(params.voice, params.defaultVoice);
   const sanitizedMessage = sanitizeSpeakText(params.message);
@@ -142,7 +165,7 @@ export async function createOutboundCall(
     );
   }
 
-  const baseUrl = settings.baseUrl.replace(/\/+$/, '');
+  const baseUrl = resolveEffectiveBaseUrl(settings.baseUrl);
   const encodedCallId = encodeURIComponent(input.callId);
   const voice = resolveTtsVoice(input.voice, settings.plivoTtsVoice);
 

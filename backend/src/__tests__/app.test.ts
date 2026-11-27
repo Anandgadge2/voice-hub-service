@@ -1,5 +1,6 @@
 import { CallStatus } from '@prisma/client';
 import axios from 'axios';
+import crypto from 'node:crypto';
 import http from 'node:http';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetEnvCache } from '../config/env';
@@ -271,6 +272,27 @@ describe('Voice Hub Express App', () => {
       { validateStatus: () => true }
     );
     expect(res.status).toBe(401);
+
+    const nonce = '1795768000000';
+    const signedUrl = `https://voice.example.com/webhooks/plivo/answer?callId=${mockState.callLog.id}`;
+    const signatureBase = `${signedUrl}.CallUUIDplivo-call-uuid-1.${nonce}`;
+    const signature = crypto
+      .createHmac('sha256', 'test-auth-token')
+      .update(signatureBase)
+      .digest('base64');
+
+    const signedRes = await axios.post(
+      `${baseUrl}/webhooks/plivo/answer?callId=${mockState.callLog.id}`,
+      { CallUUID: 'plivo-call-uuid-1' },
+      {
+        headers: {
+          'x-plivo-signature-v3': signature,
+          'x-plivo-signature-v3-nonce': nonce,
+        },
+      }
+    );
+    expect(signedRes.status).toBe(200);
+    expect(signedRes.data).toContain('<GetInput');
   });
 
   it('Admin /stats enforces x-admin-key', async () => {
