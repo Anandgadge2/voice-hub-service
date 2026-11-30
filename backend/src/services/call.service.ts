@@ -1,5 +1,6 @@
 import { CallStatus, type Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import type { DtmfActionRule } from '../types/portal';
 import { createOutboundCall } from './plivo.service';
 import { AppError } from '../utils/errors';
 
@@ -26,6 +27,7 @@ export interface InitiateCallPayload {
   message: string;
   language: string;
   voice?: string;
+  dtmfActions?: DtmfActionRule[];
   variables?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
   referenceId: string;
@@ -59,6 +61,7 @@ export async function initiateCall(payload: InitiateCallPayload) {
       message: payload.message,
       language: payload.language,
       voice: payload.voice ?? null,
+      dtmfActions: (payload.dtmfActions as unknown as Prisma.InputJsonValue | undefined) ?? undefined,
       variables: (payload.variables as Prisma.InputJsonValue | undefined) ?? undefined,
       metadata: (payload.metadata as Prisma.InputJsonValue | undefined) ?? undefined,
       callbackUrl: payload.callbackUrl,

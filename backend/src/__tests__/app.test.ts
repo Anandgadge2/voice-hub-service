@@ -296,6 +296,44 @@ describe('Voice Hub Express App', () => {
     }
   });
 
+  it('uses per-call dtmf_actions over portal.dtmfActions when provided', async () => {
+    const customRules = [
+      {
+        digit: '1',
+        label: 'Company Custom Email Dispatch',
+        actionType: 'EMAIL_DISPATCH' as const,
+        actionKey: 'company_custom_email',
+        spokenReply: 'Custom company reply spoken back.',
+        fireWebhook: true,
+      },
+    ];
+
+    const created = await axios.post(
+      `${baseUrl}/api/v1/calls`,
+      {
+        phone: '+919876543210',
+        message: 'Company custom call script.',
+        dtmf_actions: customRules,
+        reference_id: 'cmp-ref-1',
+      },
+      { headers: { 'x-api-key': mockState.portal.apiKey } }
+    );
+    expect(created.status).toBe(201);
+
+    const prevCallRules = (mockState.callLog as { dtmfActions?: unknown }).dtmfActions;
+    try {
+      (mockState.callLog as { dtmfActions?: unknown }).dtmfActions = customRules;
+      const dtmfRes = await axios.post(
+        `${baseUrl}/webhooks/plivo/dtmf?callId=${mockState.callLog.id}`,
+        { Digits: '1', CallUUID: 'plivo-call-uuid-1' }
+      );
+      expect(dtmfRes.status).toBe(200);
+      expect(dtmfRes.data).toContain('Custom company reply spoken back.');
+    } finally {
+      (mockState.callLog as { dtmfActions?: unknown }).dtmfActions = prevCallRules;
+    }
+  });
+
   it('Plivo /answer, /dtmf, and /hangup endpoints follow XML & cost contract', async () => {
     const answerRes = await axios.post(
       `${baseUrl}/webhooks/plivo/answer?callId=${mockState.callLog.id}`,

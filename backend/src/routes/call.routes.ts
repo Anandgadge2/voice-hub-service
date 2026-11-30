@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { portalAuth } from '../middleware/portalAuth';
 import { initiateCall } from '../services/call.service';
 import { renderScriptTemplate } from '../services/plivo.service';
-import { voiceSchema } from '../types/portal';
+import { dtmfActionsArraySchema, voiceSchema } from '../types/portal';
 import { AppError, asyncHandler } from '../utils/errors';
 import { phoneSchema } from '../utils/phone';
 
@@ -13,6 +13,7 @@ const createCallSchema = z.object({
   message: z.string().trim().min(5, 'Message must be at least 5 characters').max(1500).optional(),
   language: z.string().trim().min(2).max(16).optional(),
   voice: voiceSchema.optional(),
+  dtmf_actions: dtmfActionsArraySchema.optional(),
   variables: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
   metadata: z.record(z.unknown()).optional(),
   reference_id: z.string().trim().min(1, 'reference_id is required').max(128),
@@ -76,6 +77,7 @@ callRouter.post(
       message: resolvedMessage,
       language: input.language ?? portal.defaultLanguage ?? 'en-IN',
       voice: resolvedVoice,
+      dtmfActions: input.dtmf_actions,
       variables: input.variables,
       metadata: input.metadata,
       referenceId: input.reference_id,

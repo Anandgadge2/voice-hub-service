@@ -135,7 +135,10 @@ adminRouter.post(
     }
 
     const nextAttempt = callLog._count.webhookDeliveries + 1;
-    const matchedRule = findDtmfRule(callLog.portal?.dtmfActions, callLog.digitPressed);
+    const callRules = (callLog as { dtmfActions?: unknown }).dtmfActions;
+    const effectiveRules =
+      Array.isArray(callRules) && callRules.length > 0 ? callRules : callLog.portal?.dtmfActions;
+    const matchedRule = findDtmfRule(effectiveRules, callLog.digitPressed);
     const delivery = await dispatchCallback(callLog, nextAttempt, {
       event: callLog.digitPressed ? 'call.dtmf' : 'call.missed',
       portalName: callLog.portal?.name,

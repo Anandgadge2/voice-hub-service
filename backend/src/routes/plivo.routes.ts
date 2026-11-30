@@ -122,7 +122,9 @@ plivoRouter.post(
     }
 
     const digit = body.Digits?.trim() || null;
-    const portalRules = parseDtmfActions(existing.portal?.dtmfActions);
+    const callRules = parseDtmfActions((existing as { dtmfActions?: unknown }).dtmfActions);
+    const portalRules =
+      callRules.length > 0 ? callRules : parseDtmfActions(existing.portal?.dtmfActions);
     const matchedRule = findDtmfRule(portalRules, digit);
     const resolvedVoice =
       voice ??

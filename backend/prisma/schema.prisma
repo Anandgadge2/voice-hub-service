@@ -43,6 +43,7 @@ model CallLog {
   message           String            @db.Text
   language          String            @default("en-IN")
   voice             String?
+  dtmfActions       Json?
   variables         Json?
   metadata          Json?
   callbackUrl       String
