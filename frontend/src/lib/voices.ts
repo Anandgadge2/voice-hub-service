@@ -44,16 +44,16 @@ export const PLIVO_VOICE_OPTIONS: VoiceOption[] = [
   {
     value: 'WOMAN',
     label: 'WOMAN — Plivo Built-in Female',
-    region: 'All Supported Languages',
+    region: 'en-IN / en-US / en-GB',
     gender: 'Female',
-    languages: ['en-IN', 'hi-IN', 'en-US', 'en-GB'],
+    languages: ['en-IN', 'en-US', 'en-GB'],
   },
   {
     value: 'MAN',
-    label: 'MAN — Plivo Built-in Male',
-    region: 'All Supported Languages',
+    label: 'MAN — Plivo Built-in Male (uses en-US / en-GB)',
+    region: 'en-US / en-GB',
     gender: 'Male',
-    languages: ['en-IN', 'hi-IN', 'en-US', 'en-GB'],
+    languages: ['en-US', 'en-GB'],
   },
   {
     value: 'DEFAULT',
@@ -126,3 +126,15 @@ export const SCRIPT_VARIABLE_CHIPS = [
   { token: '{{methodStr}}', sample: 'Limited Tender' },
   { token: '{{numStr}}', sample: 'LTND-2026-041' },
 ];
+
+export function getVoiceOption(voiceValue: string): VoiceOption | undefined {
+  return PLIVO_VOICE_OPTIONS.find((opt) => opt.value === voiceValue);
+}
+
+export function getCompatibleLanguage(voiceValue: string, currentLanguage: string): string {
+  const option = getVoiceOption(voiceValue);
+  if (!option || option.languages.includes(currentLanguage)) {
+    return currentLanguage;
+  }
+  return option.languages[0] ?? currentLanguage;
+}

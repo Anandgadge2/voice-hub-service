@@ -27,7 +27,11 @@ import {
   updatePortal,
   type PortalItem,
 } from '@/lib/api';
-import { LANGUAGE_OPTIONS, PLIVO_VOICE_OPTIONS } from '@/lib/voices';
+import {
+  getCompatibleLanguage,
+  LANGUAGE_OPTIONS,
+  PLIVO_VOICE_OPTIONS,
+} from '@/lib/voices';
 
 function maskApiKey(key: string): string {
   if (!key || key.length <= 12) {
@@ -162,11 +166,13 @@ export default function PortalsPage() {
   '${baseUrl}/api/v1/calls',
   {
     phone: '+919876543210',
-    message: ${JSON.stringify(portal.defaultScript || `Your ${portal.name} alert. Press 1 to confirm.`)},
-    language: '${portal.defaultLanguage || 'en-IN'}',
-    voice: '${portal.defaultVoice || 'Polly.Aditi'}',
     reference_id: 'YOUR_RECORD_ID',
-    callback_url: '${portal.defaultCallbackUrl || 'https://your-portal.com/api/voice-callback'}',
+    // Uses ${portal.name}'s configured voice (${portal.defaultVoice || 'Polly.Aditi'}), script & callback URL automatically
+    variables: {
+      adminName: 'Ramesh',
+      departmentName: 'Water Supply',
+      citizenName: 'Prabhu Das',
+    },
   },
   {
     timeout: 5000,
@@ -259,7 +265,11 @@ export default function PortalsPage() {
             <label className="block text-xs font-medium text-slate-700 mb-1">Voice</label>
             <select
               value={newVoice}
-              onChange={(e) => setNewVoice(e.target.value)}
+              onChange={(e) => {
+                const nextVoice = e.target.value;
+                setNewVoice(nextVoice);
+                setNewLanguage((prev) => getCompatibleLanguage(nextVoice, prev));
+              }}
               className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white"
             >
               {PLIVO_VOICE_OPTIONS.map((opt) => (
@@ -696,6 +706,7 @@ export default function PortalsPage() {
         onClose={() => setConfigPortal(null)}
         onSaved={(updated) => {
           setPortals((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+          setConfigPortal((prev) => (prev?.id === updated.id ? updated : prev));
         }}
       />
     </div>

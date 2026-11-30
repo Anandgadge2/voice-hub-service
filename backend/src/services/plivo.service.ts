@@ -69,6 +69,58 @@ export function resolveTtsVoice(voice: string | undefined, defaultVoice: string)
   return fallback && fallback !== 'DEFAULT' ? fallback : undefined;
 }
 
+const US_POLLY_VOICES = new Set(['Polly.Matthew', 'Polly.Joanna', 'Polly.Joey']);
+const GB_POLLY_VOICES = new Set(['Polly.Brian', 'Polly.Amy']);
+const DEVANAGARI_REGEX = /[\u0900-\u097F]/;
+
+/**
+ * Ensures the Plivo <Speak> language attribute is compatible with the selected voice.
+ * Notably, Plivo's legacy `MAN` voice does not support `en-IN` and falls back to female/default,
+ * and US/UK Polly voices require `en-US` / `en-GB` respectively.
+ */
+export function resolveTtsVoiceAndLanguage(params: {
+  voice: string | undefined;
+  language?: string;
+  defaultVoice: string;
+  text?: string;
+}): { voice: string | undefined; language: string } {
+  const voice = resolveTtsVoice(params.voice, params.defaultVoice);
+  const rawLang = params.language?.trim() || 'en-IN';
+  const hasDevanagari = Boolean(params.text && DEVANAGARI_REGEX.test(params.text));
+
+  if (!voice) {
+    return { voice: undefined, language: rawLang };
+  }
+
+  if (US_POLLY_VOICES.has(voice)) {
+    return { voice, language: 'en-US' };
+  }
+
+  if (GB_POLLY_VOICES.has(voice)) {
+    return { voice, language: 'en-GB' };
+  }
+
+  if (voice === 'Polly.Raveena') {
+    return { voice, language: rawLang === 'en-US' || rawLang === 'en-GB' ? 'en-IN' : rawLang };
+  }
+
+  if (voice === 'Polly.Aditi') {
+    return { voice, language: rawLang === 'hi-IN' || hasDevanagari ? 'hi-IN' : 'en-IN' };
+  }
+
+  if (voice === 'MAN') {
+    if (hasDevanagari) {
+      return { voice: 'Polly.Aditi', language: 'hi-IN' };
+    }
+    if (rawLang === 'en-IN' || rawLang === 'hi-IN') {
+      return { voice: 'MAN', language: 'en-US' };
+    }
+    return { voice: 'MAN', language: rawLang };
+  }
+
+  return { voice, language: rawLang };
+}
+
 export function resolveEffectiveBaseUrl(configuredBaseUrl: string): string {
   const trimmed = configuredBaseUrl.trim().replace(/\/+$/, '');
   const isVercel = process.env.VERCEL === '1';
@@ -103,11 +155,15 @@ export function buildAnswerXmlWithConfig(params: {
   attempt?: number;
 }): string {
   const baseUrl = resolveEffectiveBaseUrl(params.baseUrl);
-  const language = params.language || 'en-IN';
-  const voice = resolveTtsVoice(params.voice, params.defaultVoice);
   const sanitizedMessage = sanitizeSpeakText(params.message);
   const prefix = params.promptPrefix ? sanitizeSpeakText(params.promptPrefix) : '';
   const fullPrompt = prefix ? `${prefix} ${sanitizedMessage}`.trim() : sanitizedMessage;
+  const { voice, language } = resolveTtsVoiceAndLanguage({
+    voice: params.voice,
+    language: params.language,
+    defaultVoice: params.defaultVoice,
+    text: fullPrompt,
+  });
   const attempt = params.attempt ?? 1;
 
   const dtmfAction = `${baseUrl}/webhooks/plivo/dtmf?callId=${encodeURIComponent(params.callId)}${voice ? `&voice=${encodeURIComponent(voice)}` : ''}${attempt > 1 ? `&attempt=${attempt}` : ''}`;
@@ -152,12 +208,17 @@ export function buildDtmfXmlWithConfig(
   defaultVoice = 'Polly.Aditi',
   spokenReply?: string
 ): string {
-  const resolvedVoice = resolveTtsVoice(voice, defaultVoice);
   const text = sanitizeSpeakText(spokenReply || '') || 'Thank you. Your response has been recorded.';
+  const resolved = resolveTtsVoiceAndLanguage({
+    voice,
+    language,
+    defaultVoice,
+    text,
+  });
   const response = plivo.Response() as unknown as PlivoResponseBuilder;
   response.addSpeak(
     text,
-    resolvedVoice ? { language, voice: resolvedVoice } : { language }
+    resolved.voice ? { language: resolved.language, voice: resolved.voice } : { language: resolved.language }
   );
   return response.toXML();
 }

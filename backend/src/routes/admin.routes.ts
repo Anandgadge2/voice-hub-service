@@ -43,6 +43,7 @@ const createPortalSchema = z.object({
   defaultScript: z.string().trim().max(1500).optional().nullable(),
   dtmfActions: dtmfActionsArraySchema.optional().default([]),
   fallbackOnMissed: z.boolean().optional().default(true),
+  enforcePortalVoice: z.boolean().optional().default(true),
   isActive: z.boolean().optional().default(true),
 });
 
@@ -60,6 +61,7 @@ const updatePortalSchema = z.object({
   defaultScript: z.string().trim().max(1500).optional().nullable(),
   dtmfActions: dtmfActionsArraySchema.optional(),
   fallbackOnMissed: z.boolean().optional(),
+  enforcePortalVoice: z.boolean().optional(),
   isActive: z.boolean().optional(),
   rotateKey: z.boolean().optional(),
   rotateCallbackSecret: z.boolean().optional(),
@@ -214,6 +216,7 @@ adminRouter.post(
         defaultScript: input.defaultScript ?? null,
         dtmfActions: input.dtmfActions as unknown as Prisma.InputJsonValue,
         fallbackOnMissed: input.fallbackOnMissed,
+        enforcePortalVoice: input.enforcePortalVoice,
         isActive: input.isActive,
       },
       include: { _count: { select: { callLogs: true } } },
@@ -250,6 +253,7 @@ adminRouter.patch(
             ? undefined
             : (input.dtmfActions as unknown as Prisma.InputJsonValue),
         fallbackOnMissed: input.fallbackOnMissed,
+        enforcePortalVoice: input.enforcePortalVoice,
         isActive: input.isActive,
         apiKey: input.rotateKey ? generatePortalApiKey(input.name ?? existing.name) : undefined,
         callbackSecret: input.rotateCallbackSecret

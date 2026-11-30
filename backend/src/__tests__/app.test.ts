@@ -16,6 +16,7 @@ const mockState = vi.hoisted(() => ({
     defaultVoice: 'Polly.Aditi',
     defaultScript: 'New grievance from {{citizenName}}. Press 1 to acknowledge or 9 to repeat.',
     fallbackOnMissed: true,
+    enforcePortalVoice: true,
     dtmfActions: [
       {
         digit: '1',
@@ -245,6 +246,54 @@ describe('Voice Hub Express App', () => {
     );
     expect(dedup.status).toBe(200);
     expect(dedup.data.deduplicated).toBe(true);
+  });
+
+  it('POST /api/v1/calls enforces portal.defaultVoice when enforcePortalVoice is enabled', async () => {
+    const prevVoice = mockState.portal.defaultVoice;
+    const prevEnforce = mockState.portal.enforcePortalVoice;
+    try {
+      mockState.portal.defaultVoice = 'MAN';
+      mockState.portal.enforcePortalVoice = true;
+
+      const enforcedRes = await axios.post(
+        `${baseUrl}/api/v1/calls`,
+        {
+          phone: '+919876543210',
+          message: 'New grievance received from Prabhu Das',
+          voice: 'Polly.Aditi',
+          reference_id: '65f0c1e8a1b2c3d4e5f60789',
+        },
+        { headers: { 'x-api-key': mockState.portal.apiKey } }
+      );
+      expect(enforcedRes.status).toBe(201);
+      const { prisma } = await import('../config/prisma');
+      const createCalls = vi.mocked(prisma.callLog.create).mock.calls;
+      const lastCreateArg = createCalls[createCalls.length - 1]?.[0] as {
+        data?: { voice?: string };
+      };
+      expect(lastCreateArg?.data?.voice).toBe('MAN');
+
+      mockState.portal.enforcePortalVoice = false;
+      const overrideRes = await axios.post(
+        `${baseUrl}/api/v1/calls`,
+        {
+          phone: '+919876543210',
+          message: 'New grievance received from Prabhu Das',
+          voice: 'Polly.Raveena',
+          reference_id: '65f0c1e8a1b2c3d4e5f60789',
+        },
+        { headers: { 'x-api-key': mockState.portal.apiKey } }
+      );
+      expect(overrideRes.status).toBe(201);
+      const createCalls2 = vi.mocked(prisma.callLog.create).mock.calls;
+      const lastCreateArg2 = createCalls2[createCalls2.length - 1]?.[0] as {
+        data?: { voice?: string };
+      };
+      expect(lastCreateArg2?.data?.voice).toBe('Polly.Raveena');
+    } finally {
+      mockState.portal.defaultVoice = prevVoice;
+      mockState.portal.enforcePortalVoice = prevEnforce;
+    }
   });
 
   it('Plivo /answer, /dtmf, and /hangup endpoints follow XML & cost contract', async () => {

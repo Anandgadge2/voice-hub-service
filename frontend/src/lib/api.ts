@@ -19,6 +19,7 @@ export interface PortalItem {
   defaultScript: string | null;
   dtmfActions: DtmfActionRule[];
   fallbackOnMissed: boolean;
+  enforcePortalVoice?: boolean;
   isActive: boolean;
   createdAt: string;
   _count?: { callLogs: number };
@@ -367,6 +368,7 @@ export async function createPortal(payload: {
   defaultScript?: string | null;
   dtmfActions?: DtmfActionRule[];
   fallbackOnMissed?: boolean;
+  enforcePortalVoice?: boolean;
   isActive?: boolean;
 }): Promise<PortalItem> {
   const { data } = await apiClient.post<PortalItem>('/admin/portals', payload);
@@ -386,6 +388,7 @@ export async function updatePortal(
     defaultScript?: string | null;
     dtmfActions?: DtmfActionRule[];
     fallbackOnMissed?: boolean;
+    enforcePortalVoice?: boolean;
     isActive?: boolean;
     rotateKey?: boolean;
     rotateCallbackSecret?: boolean;

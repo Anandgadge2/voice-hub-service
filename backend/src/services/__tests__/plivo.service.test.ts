@@ -113,4 +113,33 @@ describe('plivo.service', () => {
       'Hello Ramesh, new Water Supply grievance from Prabhu Das team .'
     );
   });
+
+  it('aligns Plivo <Speak> language with voice capabilities for MAN and Polly voices', async () => {
+    const manXml = await buildAnswerXml({
+      callId: '11111111-1111-4111-8111-111111111111',
+      message: 'New grievance received.',
+      language: 'en-IN',
+      voice: 'MAN',
+    });
+    expect(manXml).toContain('<Speak language="en-US" voice="MAN">');
+
+    const matthewXml = await buildAnswerXml({
+      callId: '11111111-1111-4111-8111-111111111111',
+      message: 'New grievance received.',
+      language: 'en-IN',
+      voice: 'Polly.Matthew',
+    });
+    expect(matthewXml).toContain('<Speak language="en-US" voice="Polly.Matthew">');
+
+    const brianXml = await buildDtmfXml('en-IN', 'Polly.Brian');
+    expect(brianXml).toContain('<Speak language="en-GB" voice="Polly.Brian">');
+
+    const hindiManXml = await buildAnswerXml({
+      callId: '11111111-1111-4111-8111-111111111111',
+      message: 'नमस्ते रमेश जी',
+      language: 'hi-IN',
+      voice: 'MAN',
+    });
+    expect(hindiManXml).toContain('<Speak language="hi-IN" voice="Polly.Aditi">');
+  });
 });

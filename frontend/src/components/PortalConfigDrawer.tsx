@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
   Eye,
   EyeOff,
+  Globe,
   Hash,
   KeyRound,
+  Link2,
+  Mic,
   Plus,
   RotateCw,
   Save,
@@ -20,6 +23,8 @@ import {
 import { getApiErrorMessage, updatePortal, type PortalItem } from '@/lib/api';
 import {
   ACTION_TYPE_OPTIONS,
+  getCompatibleLanguage,
+  getVoiceOption,
   LANGUAGE_OPTIONS,
   PLIVO_VOICE_OPTIONS,
   SCRIPT_VARIABLE_CHIPS,
@@ -54,6 +59,7 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
   const [defaultCallbackUrl, setDefaultCallbackUrl] = useState('');
   const [defaultScript, setDefaultScript] = useState('');
   const [fallbackOnMissed, setFallbackOnMissed] = useState(true);
+  const [enforcePortalVoice, setEnforcePortalVoice] = useState(true);
   const [dtmfActions, setDtmfActions] = useState<DtmfActionRule[]>([]);
   const [payloadDrafts, setPayloadDrafts] = useState<Record<number, string>>({});
   const [payloadErrors, setPayloadErrors] = useState<Record<number, string>>({});
@@ -66,14 +72,18 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const scriptRef = useRef<HTMLTextAreaElement | null>(null);
+
   useEffect(() => {
     if (!portal) return;
     setTab('voice');
-    setDefaultLanguage(portal.defaultLanguage || 'en-IN');
-    setDefaultVoice(portal.defaultVoice || 'Polly.Aditi');
+    const nextVoice = portal.defaultVoice || 'Polly.Aditi';
+    setDefaultVoice(nextVoice);
+    setDefaultLanguage(portal.defaultLanguage || getCompatibleLanguage(nextVoice, 'en-IN'));
     setDefaultCallbackUrl(portal.defaultCallbackUrl || '');
     setDefaultScript(portal.defaultScript || '');
     setFallbackOnMissed(portal.fallbackOnMissed ?? true);
+    setEnforcePortalVoice(portal.enforcePortalVoice ?? true);
     const rules = Array.isArray(portal.dtmfActions) ? portal.dtmfActions : [];
     setDtmfActions(rules);
     const drafts: Record<number, string> = {};
@@ -88,11 +98,16 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
 
   useEffect(() => {
     if (!portal) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [portal, onClose]);
 
   const previewText = useMemo(() => renderPreviewScript(defaultScript), [defaultScript]);
@@ -100,6 +115,12 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
     const words = previewText.split(/\s+/).filter(Boolean).length;
     return Math.max(1, Math.round(words / 2.3));
   }, [previewText]);
+
+  const selectedVoiceOption = useMemo(() => getVoiceOption(defaultVoice), [defaultVoice]);
+  const effectivePlivoLanguage = useMemo(
+    () => getCompatibleLanguage(defaultVoice, defaultLanguage),
+    [defaultVoice, defaultLanguage]
+  );
 
   const activeRule = dtmfActions[activeRuleIndex];
   const portalName = portal?.name ?? 'portal';
@@ -132,7 +153,29 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
     setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 1800);
   };
 
+  const handleVoiceChange = (nextVoice: string) => {
+    setDefaultVoice(nextVoice);
+    setDefaultLanguage((prev) => getCompatibleLanguage(nextVoice, prev));
+  };
+
   const insertVariableToken = (token: string) => {
+    const el = scriptRef.current;
+    if (el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const before = defaultScript.slice(0, start);
+      const after = defaultScript.slice(end);
+      const prefix = before && !/\s$/.test(before) ? ' ' : '';
+      const suffix = after && !/^\s/.test(after) ? ' ' : '';
+      const next = `${before}${prefix}${token}${suffix}${after}`;
+      setDefaultScript(next);
+      requestAnimationFrame(() => {
+        el.focus();
+        const cursor = before.length + prefix.length + token.length;
+        el.setSelectionRange(cursor, cursor);
+      });
+      return;
+    }
     setDefaultScript((prev) => {
       const spacer = prev && !prev.endsWith(' ') ? ' ' : '';
       return `${prev}${spacer}${token}`;
@@ -189,7 +232,10 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
     try {
       const parsed = JSON.parse(raw) as unknown;
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        setPayloadErrors((prev) => ({ ...prev, [index]: 'Must be a JSON object, e.g. {"ack": true}' }));
+        setPayloadErrors((prev) => ({
+          ...prev,
+          [index]: 'Must be a JSON object, e.g. {"ack": true}',
+        }));
         return;
       }
       setPayloadErrors((prev) => {
@@ -244,11 +290,12 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
     setError(null);
     try {
       const updated = await updatePortal(portal.id, {
-        defaultLanguage,
+        defaultLanguage: effectivePlivoLanguage,
         defaultVoice,
         defaultCallbackUrl: defaultCallbackUrl.trim() || null,
         defaultScript: defaultScript.trim() || null,
         fallbackOnMissed,
+        enforcePortalVoice,
         dtmfActions,
       });
       onSaved(updated);
@@ -262,84 +309,98 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/60 backdrop-blur-md modal-backdrop-enter"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="portal-config-dialog-title"
     >
       <form
         onSubmit={(e) => void handleSave(e)}
-        className="w-full max-w-[740px] bg-slate-50 h-full border-l border-slate-200 flex flex-col shadow-2xl"
+        className="w-full max-w-4xl max-h-[90vh] rounded-3xl bg-slate-50 shadow-[0_28px_80px_-16px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/10 flex flex-col overflow-hidden modal-dialog-enter"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 bg-white border-b border-slate-200/80 flex items-start justify-between gap-4 shrink-0">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white font-semibold text-sm flex items-center justify-center shrink-0 shadow-xs uppercase">
-              {portal.name.slice(0, 1)}
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-900 capitalize truncate">
-                  {portal.name}
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/80 whitespace-nowrap shrink-0">
-                  Plug &amp; Play Config
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap shrink-0 ${
-                    portal.isActive
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                      : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      portal.isActive ? 'bg-emerald-500' : 'bg-slate-400'
-                    }`}
-                  />
-                  {portal.isActive ? 'Active' : 'Inactive'}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Configure TTS voice, dynamic &#123;&#123;variable&#125;&#125; script, keypad rules (1, 2, 3...), and webhook security
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 transition-colors"
-            aria-label="Close drawer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        <div className="h-1 w-full bg-gradient-to-r from-indigo-600 via-violet-500 to-sky-500 shrink-0" />
 
-        <div className="px-6 py-3 bg-white border-b border-slate-200/80 shrink-0 overflow-x-auto">
-          <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/60 gap-1">
-            {(
-              [
-                { id: 'voice', label: 'Voice & Dynamic Script', icon: Volume2 },
-                { id: 'keypad', label: `Keypad Rules (${dtmfActions.length})`, icon: Hash },
-                { id: 'security', label: 'Webhook & Plug-n-Play', icon: ShieldCheck },
-              ] as const
-            ).map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
-                    active
-                      ? 'bg-white text-indigo-700 shadow-xs ring-1 ring-slate-200/80'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+        <div className="px-6 pt-5 pb-4 bg-white border-b border-slate-200/80 shrink-0 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-600 text-white font-semibold text-base flex items-center justify-center shrink-0 shadow-md shadow-indigo-600/20 uppercase">
+                {portal.name.slice(0, 1)}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    id="portal-config-dialog-title"
+                    className="text-lg font-semibold text-slate-900 tracking-tight capitalize truncate"
+                  >
+                    {portal.name}
+                  </h2>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/80 whitespace-nowrap shrink-0">
+                    Plug &amp; Play Config
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap shrink-0 ${
+                      portal.isActive
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        portal.isActive ? 'bg-emerald-500' : 'bg-slate-400'
+                      }`}
+                    />
+                    {portal.isActive ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Configure TTS voice, dynamic &#123;&#123;variable&#125;&#125; script, keypad rules (1, 2, 3...), and webhook security
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 transition-colors"
+              aria-label="Close dialog"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="overflow-x-auto -mx-1 px-1">
+            <div className="inline-flex p-1 rounded-xl bg-slate-100/90 border border-slate-200/70 gap-1">
+              {(
+                [
+                  { id: 'voice', label: 'Voice & Dynamic Script', icon: Volume2 },
+                  { id: 'keypad', label: `Keypad Rules (${dtmfActions.length})`, icon: Hash },
+                  { id: 'security', label: 'Webhook & Plug-n-Play', icon: ShieldCheck },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTab(item.id)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
+                      active
+                        ? 'bg-white text-indigo-700 shadow-xs ring-1 ring-slate-200/80'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        active ? 'text-indigo-600' : 'text-slate-400'
+                      }`}
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -351,34 +412,29 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
           )}
 
           {tab === 'voice' && (
-            <div className="space-y-4">
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-                  <div className="sm:col-span-5">
-                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                      Default Language
-                    </label>
-                    <select
-                      value={defaultLanguage}
-                      onChange={(e) => setDefaultLanguage(e.target.value)}
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                    >
-                      {LANGUAGE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                    <Mic className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Voice &amp; Telephony Routing</span>
                   </div>
+                  {selectedVoiceOption && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                      {selectedVoiceOption.gender} · {selectedVoiceOption.region}
+                    </span>
+                  )}
+                </div>
 
-                  <div className="sm:col-span-7">
+                <div className="space-y-3.5">
+                  <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1.5">
                       Default Voice
                     </label>
                     <select
                       value={defaultVoice}
-                      onChange={(e) => setDefaultVoice(e.target.value)}
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white truncate focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      onChange={(e) => handleVoiceChange(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
                     >
                       {PLIVO_VOICE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -387,62 +443,117 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                       ))}
                     </select>
                   </div>
-                </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Default Callback URL
-                  </label>
-                  <input
-                    type="url"
-                    value={defaultCallbackUrl}
-                    onChange={(e) => setDefaultCallbackUrl(e.target.value)}
-                    placeholder="https://portal.example.com/api/webhooks/voice-hub"
-                    className="w-full px-3 py-2 text-sm font-mono rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
-                  />
-                </div>
-
-                <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:bg-slate-100/70 transition-colors cursor-pointer">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-900">
-                      Notify Portal on Missed / Unanswered Calls (call.missed)
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                      When Plivo returns NO_ANSWER or FAILED with no keypad press, fire a fallback webhook so the portal can log or send an alternative alert.
-                    </div>
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 mb-1.5">
+                      <Globe className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Default Language</span>
+                    </label>
+                    <select
+                      value={effectivePlivoLanguage}
+                      onChange={(e) => setDefaultLanguage(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
+                    >
+                      {LANGUAGE_OPTIONS.map((opt) => {
+                        const supported =
+                          !selectedVoiceOption || selectedVoiceOption.languages.includes(opt.value);
+                        return (
+                          <option key={opt.value} value={opt.value} disabled={!supported}>
+                            {opt.label}
+                            {!supported ? ' (Unsupported by selected voice)' : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    {selectedVoiceOption && !selectedVoiceOption.languages.includes('en-IN') && (
+                      <p className="text-[11px] text-indigo-600 mt-1.5">
+                        Plivo requires <strong>{effectivePlivoLanguage}</strong> for{' '}
+                        <code className="font-mono">{defaultVoice}</code> so the call uses this exact voice.
+                      </p>
+                    )}
                   </div>
-                  <div className="relative inline-flex items-center shrink-0">
+
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 mb-1.5">
+                      <Link2 className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Default Callback URL</span>
+                    </label>
                     <input
-                      type="checkbox"
-                      checked={fallbackOnMissed}
-                      onChange={(e) => setFallbackOnMissed(e.target.checked)}
-                      className="sr-only peer"
+                      type="url"
+                      value={defaultCallbackUrl}
+                      onChange={(e) => setDefaultCallbackUrl(e.target.value)}
+                      placeholder="https://portal.example.com/api/webhooks/voice-hub"
+                      className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
                     />
-                    <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-500/25 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600" />
                   </div>
-                </label>
+                </div>
+
+                <div className="space-y-2.5 pt-1">
+                  <label className="flex items-center justify-between gap-4 p-3 rounded-xl bg-indigo-50/50 border border-indigo-200/70 hover:bg-indigo-50/80 transition-colors cursor-pointer">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900">
+                        Always Use This Voice for Portal Calls
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                        Overrides any hardcoded <code className="font-mono">voice</code> sent by the portal&apos;s API payload so changes here apply immediately.
+                      </div>
+                    </div>
+                    <div className="relative inline-flex items-center shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={enforcePortalVoice}
+                        onChange={(e) => setEnforcePortalVoice(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-500/25 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600" />
+                    </div>
+                  </label>
+
+                  <label className="flex items-center justify-between gap-4 p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 hover:bg-slate-100/70 transition-colors cursor-pointer">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900">
+                        Missed / Unanswered Call Fallback (call.missed)
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                        Fire a fallback webhook when Plivo returns NO_ANSWER or FAILED with no keypad press.
+                      </div>
+                    </div>
+                    <div className="relative inline-flex items-center shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={fallbackOnMissed}
+                        onChange={(e) => setFallbackOnMissed(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-500/25 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600" />
+                    </div>
+                  </label>
+                </div>
               </div>
 
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-slate-800">
+              <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3.5">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <label className="text-xs font-semibold text-slate-900">
                     Dynamic Spoken Script Template
                   </label>
                   <span className="text-[11px] font-mono text-indigo-700 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/70">
                     ~{estimatedSeconds}s TTS speech
                   </span>
                 </div>
+
                 <textarea
-                  rows={3}
+                  ref={scriptRef}
+                  rows={5}
                   value={defaultScript}
                   onChange={(e) => setDefaultScript(e.target.value)}
                   placeholder="Hello {{adminName}}. New {{departmentName}} grievance received from {{citizenName}}. Press 1 to acknowledge..."
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50/40 focus:bg-white leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
                 />
+
                 <div className="space-y-1.5">
                   <div className="text-[11px] text-slate-500 flex items-center gap-1">
                     <Sparkles className="w-3 h-3 text-indigo-500 shrink-0" />
-                    <span>Insert variable:</span>
+                    <span>Click to insert variable at cursor:</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {SCRIPT_VARIABLE_CHIPS.map((chip) => (
@@ -450,7 +561,7 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                         key={chip.token}
                         type="button"
                         onClick={() => insertVariableToken(chip.token)}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-mono bg-indigo-50/80 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100 transition-colors"
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-mono bg-indigo-50/80 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100 hover:border-indigo-300 transition-colors"
                       >
                         {chip.token}
                       </button>
@@ -458,42 +569,45 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-900 text-slate-100 space-y-1.5">
-                  <div className="flex items-center justify-between">
+                <div className="p-4 rounded-xl bg-slate-900 text-slate-100 space-y-2 border border-slate-800">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                      Live TTS Preview (Sample Variables)
+                      Live TTS Preview
                     </span>
-                    <span className="text-[10px] font-mono text-emerald-400">Ready</span>
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-400">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      {defaultVoice} · {effectivePlivoLanguage}
+                    </span>
                   </div>
-                  <p className="text-xs leading-relaxed text-slate-100">{previewText}</p>
+                  <p className="text-xs leading-relaxed text-slate-200">{previewText}</p>
                 </div>
               </div>
             </div>
           )}
 
           {tab === 'keypad' && (
-            <div className="space-y-5">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
+            <div className="space-y-4">
+              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-semibold text-slate-900">
                       Phone Keypad Map (Click a key to edit or assign)
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-slate-500 mt-0.5">
                       Mapped keys show in indigo; unmapped keys create a new rule on click.
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => addRuleForDigit()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add Key
                   </button>
                 </div>
 
-                <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
+                <div className="grid grid-cols-6 sm:grid-cols-12 gap-2">
                   {KEYPAD_KEYS.map((key) => {
                     const idx = dtmfActions.findIndex((r) => r.digit === key);
                     const mapped = idx !== -1;
@@ -510,12 +624,12 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                           }
                         }}
                         title={mapped ? `Edit Key ${key}: ${dtmfActions[idx]?.label}` : `Map Key ${key}`}
-                        className={`h-9 rounded-lg font-mono text-xs font-semibold border transition-all ${
+                        className={`h-10 rounded-xl font-mono text-xs font-semibold border transition-all ${
                           isSelected
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm ring-2 ring-indigo-500/25'
                             : mapped
                               ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                              : 'bg-white text-slate-500 border-slate-200 hover:border-indigo-300 hover:text-indigo-600'
+                              : 'bg-slate-50/70 text-slate-500 border-slate-200 hover:bg-white hover:border-indigo-300 hover:text-indigo-600'
                         }`}
                       >
                         {key}
@@ -526,7 +640,7 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
               </div>
 
               {dtmfActions.length === 0 ? (
-                <div className="p-6 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 text-center">
+                <div className="p-8 rounded-2xl bg-white border border-dashed border-slate-300 text-xs text-slate-500 text-center">
                   No keypad rules configured yet. Click any key above or <strong>Add Key</strong>.
                 </div>
               ) : (
@@ -537,27 +651,27 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                         key={`${rule.digit}-${idx}`}
                         type="button"
                         onClick={() => setActiveRuleIndex(idx)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
                           idx === activeRuleIndex
-                            ? 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                            ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
                         <span className="font-mono font-bold">#{rule.digit}</span>
-                        <span className="truncate max-w-[140px]">{rule.label}</span>
+                        <span className="truncate max-w-[160px]">{rule.label}</span>
                       </button>
                     ))}
                   </div>
 
                   {activeRule && (
-                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3.5">
-                      <div className="flex items-center justify-between">
+                    <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-4">
+                      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-semibold text-slate-700">Caller presses</span>
                           <select
                             value={activeRule.digit}
                             onChange={(e) => updateRule(activeRuleIndex, { digit: e.target.value })}
-                            className="px-2.5 py-1 text-xs font-mono font-semibold rounded-md border border-indigo-200 bg-white text-indigo-700"
+                            className="px-2.5 py-1 text-xs font-mono font-semibold rounded-lg border border-indigo-200 bg-indigo-50/50 text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                           >
                             {KEYPAD_KEYS.map((k) => (
                               <option key={k} value={k}>
@@ -569,14 +683,14 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                         <button
                           type="button"
                           onClick={() => removeRule(activeRuleIndex)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-rose-600 hover:bg-rose-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           Delete
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                           <label className="block text-[11px] font-medium text-slate-600 mb-1">
                             Action Type
@@ -590,7 +704,7 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                                 fireWebhook: nextType === 'REPEAT' ? false : activeRule.fireWebhook ?? true,
                               });
                             }}
-                            className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-200 bg-white"
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                           >
                             {ACTION_TYPE_OPTIONS.map((opt) => (
                               <option key={opt.value} value={opt.value}>
@@ -609,12 +723,12 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                             required
                             value={activeRule.label}
                             onChange={(e) => updateRule(activeRuleIndex, { label: e.target.value })}
-                            className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-200 bg-white"
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                           />
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                           <label className="block text-[11px] font-medium text-slate-600 mb-1">
                             Action Key (Plug &amp; Play Identifier)
@@ -624,7 +738,7 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                             value={activeRule.actionKey || ''}
                             onChange={(e) => updateRule(activeRuleIndex, { actionKey: e.target.value })}
                             placeholder="e.g. send_direct_link_email_inapp"
-                            className="w-full px-2.5 py-2 text-xs font-mono rounded-lg border border-slate-200 bg-white"
+                            className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                           />
                         </div>
 
@@ -637,7 +751,7 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                             value={activeRule.targetUrl || ''}
                             onChange={(e) => updateRule(activeRuleIndex, { targetUrl: e.target.value })}
                             placeholder="Uses Default Callback URL if blank"
-                            className="w-full px-2.5 py-2 text-xs font-mono rounded-lg border border-slate-200 bg-white"
+                            className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                           />
                         </div>
                       </div>
@@ -651,7 +765,7 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                           required
                           value={activeRule.spokenReply}
                           onChange={(e) => updateRule(activeRuleIndex, { spokenReply: e.target.value })}
-                          className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-200 bg-white"
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         />
                       </div>
 
@@ -664,7 +778,7 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                           value={payloadDrafts[activeRuleIndex] ?? ''}
                           onChange={(e) => updatePayloadDraft(activeRuleIndex, e.target.value)}
                           placeholder='{"channels": ["email", "in_app"]}'
-                          className="w-full px-2.5 py-2 text-xs font-mono rounded-lg border border-slate-200 bg-white"
+                          className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         />
                         {payloadErrors[activeRuleIndex] && (
                           <div className="text-[11px] text-rose-600 mt-1">
@@ -673,7 +787,7 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                         )}
                       </div>
 
-                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                      <label className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer pt-1">
                         <input
                           type="checkbox"
                           checked={activeRule.fireWebhook !== false}
@@ -693,87 +807,96 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
           )}
 
           {tab === 'security' && (
-            <div className="space-y-5">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                  <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
-                  Inbound API Key (x-api-key)
-                </div>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-800 truncate">
-                    {revealKey ? portal.apiKey : `${portal.apiKey.slice(0, 12)}••••••••••••${portal.apiKey.slice(-4)}`}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => setRevealKey((p) => !p)}
-                    className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                  >
-                    {revealKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void copyText('apiKey', portal.apiKey)}
-                    className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-indigo-600"
-                  >
-                    {copiedField === 'apiKey' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                    <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
-                    Outbound Webhook HMAC Secret (X-VoiceHub-Signature)
+                    <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                    Inbound API Key (x-api-key)
                   </div>
-                  <button
-                    type="button"
-                    disabled={rotatingSecret}
-                    onClick={() => void handleRotateSecret()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                  >
-                    <RotateCw className={`w-3 h-3 ${rotatingSecret ? 'animate-spin' : ''}`} />
-                    {portal.callbackSecret ? 'Rotate Secret' : 'Generate Secret'}
-                  </button>
-                </div>
-                {portal.callbackSecret ? (
                   <div className="flex items-center gap-2">
-                    <code className="flex-1 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-800 truncate">
-                      {revealSecret
-                        ? portal.callbackSecret
-                        : `${portal.callbackSecret.slice(0, 12)}••••••••••••${portal.callbackSecret.slice(-4)}`}
+                    <code className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-800 truncate">
+                      {revealKey
+                        ? portal.apiKey
+                        : `${portal.apiKey.slice(0, 12)}••••••••••••${portal.apiKey.slice(-4)}`}
                     </code>
                     <button
                       type="button"
-                      onClick={() => setRevealSecret((p) => !p)}
-                      className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                      onClick={() => setRevealKey((p) => !p)}
+                      className="p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-colors"
                     >
-                      {revealSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {revealKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                     <button
                       type="button"
-                      onClick={() => void copyText('callbackSecret', portal.callbackSecret || '')}
-                      className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-indigo-600"
+                      onClick={() => void copyText('apiKey', portal.apiKey)}
+                      className="p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 transition-colors"
                     >
-                      {copiedField === 'callbackSecret' ? (
+                      {copiedField === 'apiKey' ? (
                         <Check className="w-4 h-4 text-emerald-600" />
                       ) : (
                         <Copy className="w-4 h-4" />
                       )}
                     </button>
                   </div>
-                ) : (
-                  <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
-                    No callback secret set yet. Click <strong>Generate Secret</strong> so Voice Hub signs callbacks with <code className="font-mono">X-VoiceHub-Signature</code>.
+                </div>
+
+                <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 truncate">
+                      <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <span className="truncate">Outbound HMAC Secret</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={rotatingSecret}
+                      onClick={() => void handleRotateSecret()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-50 shrink-0 transition-colors"
+                    >
+                      <RotateCw className={`w-3 h-3 ${rotatingSecret ? 'animate-spin' : ''}`} />
+                      {portal.callbackSecret ? 'Rotate' : 'Generate'}
+                    </button>
                   </div>
-                )}
+                  {portal.callbackSecret ? (
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-800 truncate">
+                        {revealSecret
+                          ? portal.callbackSecret
+                          : `${portal.callbackSecret.slice(0, 12)}••••••••••••${portal.callbackSecret.slice(-4)}`}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => setRevealSecret((p) => !p)}
+                        className="p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-colors"
+                      >
+                        {revealSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void copyText('callbackSecret', portal.callbackSecret || '')}
+                        className="p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 transition-colors"
+                      >
+                        {copiedField === 'callbackSecret' ? (
+                          <Check className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                      No callback secret set yet. Click <strong>Generate</strong> so Voice Hub signs callbacks with{' '}
+                      <code className="font-mono">X-VoiceHub-Signature</code>.
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-700">
+              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2.5">
+                <div className="text-xs font-semibold text-slate-800">
                   Callback Payload Sent to Portal on Key Press
                 </div>
-                <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
+                <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
                   {sampleCallbackPreview}
                 </pre>
               </div>
@@ -781,22 +904,23 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
           )}
         </div>
 
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <span className="text-[11px] text-slate-500">
-            Changes apply immediately to all new calls for <strong className="capitalize">{portal.name}</strong>
+        <div className="px-6 py-4 border-t border-slate-200/80 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <span className="text-xs text-slate-500">
+            Changes apply immediately to all new calls for{' '}
+            <strong className="capitalize text-slate-800">{portal.name}</strong>
           </span>
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex items-center gap-2.5 ml-auto">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-lg text-sm font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+              className="px-4 py-2 rounded-xl text-sm font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 whitespace-nowrap transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm shadow-indigo-600/20 disabled:opacity-50 whitespace-nowrap transition-all"
             >
               <Save className="w-4 h-4 shrink-0" />
               <span>{saving ? 'Saving...' : 'Save Configuration'}</span>

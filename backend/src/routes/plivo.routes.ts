@@ -87,7 +87,10 @@ plivoRouter.post(
       },
     });
 
-    const resolvedVoice = voice ?? existing.portal?.defaultVoice;
+    const resolvedVoice =
+      voice ??
+      (existing as { voice?: string | null }).voice ??
+      existing.portal?.defaultVoice;
     console.log(
       `[PlivoWebhook] /answer callId=${callId} callUuid=${body.CallUUID ?? 'n/a'} voice=${resolvedVoice ?? 'default'}`
     );

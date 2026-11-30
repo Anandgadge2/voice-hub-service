@@ -27,6 +27,7 @@ model Portal {
   defaultScript      String?   @db.Text
   dtmfActions        Json      @default("[]")
   fallbackOnMissed   Boolean   @default(true)
+  enforcePortalVoice Boolean   @default(true)
   isActive           Boolean   @default(true)
   createdAt          DateTime  @default(now())
   callLogs           CallLog[]

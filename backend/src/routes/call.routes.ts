@@ -64,12 +64,18 @@ callRouter.post(
       );
     }
 
+    const enforcePortalVoice =
+      (portal as { enforcePortalVoice?: boolean }).enforcePortalVoice ?? true;
+    const resolvedVoice = enforcePortalVoice
+      ? portal.defaultVoice
+      : (input.voice ?? portal.defaultVoice);
+
     const { callLog, deduplicated } = await initiateCall({
       portalId: portal.id,
       phone: input.phone,
       message: resolvedMessage,
       language: input.language ?? portal.defaultLanguage ?? 'en-IN',
-      voice: input.voice ?? portal.defaultVoice,
+      voice: resolvedVoice,
       variables: input.variables,
       metadata: input.metadata,
       referenceId: input.reference_id,

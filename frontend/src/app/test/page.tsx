@@ -13,7 +13,11 @@ import {
   type CallLogItem,
   type PortalItem,
 } from '@/lib/api';
-import { LANGUAGE_OPTIONS, PLIVO_VOICE_OPTIONS } from '@/lib/voices';
+import {
+  getCompatibleLanguage,
+  LANGUAGE_OPTIONS,
+  PLIVO_VOICE_OPTIONS,
+} from '@/lib/voices';
 
 interface PresetConfig {
   id: string;
@@ -282,7 +286,11 @@ export default function TestCallerPage() {
               </label>
               <select
                 value={voice}
-                onChange={(e) => setVoice(e.target.value)}
+                onChange={(e) => {
+                  const nextVoice = e.target.value;
+                  setVoice(nextVoice);
+                  setLanguage((prev) => getCompatibleLanguage(nextVoice, prev));
+                }}
                 className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               >
                 {PLIVO_VOICE_OPTIONS.map((opt) => (

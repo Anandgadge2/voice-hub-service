@@ -34,20 +34,21 @@ export default function IntegrationGuidePage() {
 // Call this whenever a new Grievance or Procurement is created
 export async function triggerVoiceCall({
   phone,
-  message,
   referenceId,
+  variables,
+  message,
   callbackUrl,
-  voice = 'Polly.Aditi',
+  voice,
 }) {
   const { data } = await axios.post(
     '${baseUrl}/api/v1/calls',
     {
       phone,
-      message,          // Script spoken to the user
-      language: 'en-IN',
-      voice,            // Polly.Aditi, Polly.Raveena, WOMAN, or MAN
       reference_id: String(referenceId), // MongoDB ObjectId or Postgres ID
-      callback_url: callbackUrl,
+      ...(variables ? { variables } : {}),
+      ...(message ? { message } : {}),     // Optional: defaults to Portal's configured script
+      ...(voice ? { voice } : {}),         // Optional: defaults to Portal's configured voice
+      ...(callbackUrl ? { callback_url: callbackUrl } : {}),
       idempotency_key: \`\${referenceId}-\${phone}\`,
     },
     {
