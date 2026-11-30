@@ -373,8 +373,8 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
             <div className="inline-flex p-1 rounded-xl bg-slate-100/90 border border-slate-200/70 gap-1">
               {(
                 [
-                  { id: 'voice', label: 'Voice & Dynamic Script', icon: Volume2 },
-                  { id: 'keypad', label: `Keypad Rules (${dtmfActions.length})`, icon: Hash },
+                  { id: 'voice', label: 'Telephony & Fallback', icon: Volume2 },
+                  { id: 'keypad', label: 'Keypad Rules', icon: Hash },
                   { id: 'security', label: 'Webhook & Plug-n-Play', icon: ShieldCheck },
                 ] as const
               ).map((item) => {
@@ -489,26 +489,6 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
                 </div>
 
                 <div className="space-y-2.5 pt-1">
-                  <label className="flex items-center justify-between gap-4 p-3 rounded-xl bg-indigo-50/50 border border-indigo-200/70 hover:bg-indigo-50/80 transition-colors cursor-pointer">
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900">
-                        Always Use This Voice for Portal Calls
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                        Overrides any hardcoded <code className="font-mono">voice</code> sent by the portal&apos;s API payload so changes here apply immediately.
-                      </div>
-                    </div>
-                    <div className="relative inline-flex items-center shrink-0">
-                      <input
-                        type="checkbox"
-                        checked={enforcePortalVoice}
-                        onChange={(e) => setEnforcePortalVoice(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-500/25 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600" />
-                    </div>
-                  </label>
-
                   <label className="flex items-center justify-between gap-4 p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 hover:bg-slate-100/70 transition-colors cursor-pointer">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900">
@@ -533,280 +513,55 @@ export function PortalConfigDrawer({ portal, onClose, onSaved }: PortalConfigDra
 
               <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3.5">
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                  <label className="text-xs font-semibold text-slate-900">
-                    Dynamic Spoken Script Template
-                  </label>
-                  <span className="text-[11px] font-mono text-indigo-700 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/70">
-                    ~{estimatedSeconds}s TTS speech
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                    <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Spoken Scripts &amp; Templates</span>
+                  </div>
+                  <span className="text-[11px] font-medium text-emerald-700 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/70">
+                    Managed by Client Portal
                   </span>
                 </div>
-
-                <textarea
-                  ref={scriptRef}
-                  rows={5}
-                  value={defaultScript}
-                  onChange={(e) => setDefaultScript(e.target.value)}
-                  placeholder="Hello {{adminName}}. New {{departmentName}} grievance received from {{citizenName}}. Press 1 to acknowledge..."
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50/40 focus:bg-white leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
-                />
-
-                <div className="space-y-1.5">
-                  <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-indigo-500 shrink-0" />
-                    <span>Click to insert variable at cursor:</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SCRIPT_VARIABLE_CHIPS.map((chip) => (
-                      <button
-                        key={chip.token}
-                        type="button"
-                        onClick={() => insertVariableToken(chip.token)}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-mono bg-indigo-50/80 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100 hover:border-indigo-300 transition-colors"
-                      >
-                        {chip.token}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl bg-slate-900 text-slate-100 space-y-2 border border-slate-800">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                      Live TTS Preview
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-400">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      {defaultVoice} · {effectivePlivoLanguage}
-                    </span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-slate-200">{previewText}</p>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Spoken scripts, bilingual templates, and trigger rules are configured directly in{' '}
+                  <span className="font-semibold text-slate-800">{portal.name}</span> and passed per-call
+                  via the Voice Hub API.
+                </p>
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-1.5 text-[11px] text-slate-600">
+                  <div className="font-semibold text-slate-800">How Voice Hub handles calls:</div>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>Uses the <code className="font-mono text-slate-800">voice</code>, <code className="font-mono text-slate-800">language</code>, and <code className="font-mono text-slate-800">message</code> sent by the portal.</li>
+                    <li>Falls back to the Default Voice &amp; Language on the left only if omitted.</li>
+                    <li>Routes call status and <code className="font-mono text-slate-800">call.missed</code> events to the Default Callback URL.</li>
+                  </ul>
                 </div>
               </div>
             </div>
           )}
 
           {tab === 'keypad' && (
-            <div className="space-y-4">
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-semibold text-slate-900">
-                      Phone Keypad Map (Click a key to edit or assign)
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      Mapped keys show in indigo; unmapped keys create a new rule on click.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => addRuleForDigit()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Add Key
-                  </button>
+            <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <Hash className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>DTMF Keypad Rules &amp; Actions</span>
                 </div>
-
-                <div className="grid grid-cols-6 sm:grid-cols-12 gap-2">
-                  {KEYPAD_KEYS.map((key) => {
-                    const idx = dtmfActions.findIndex((r) => r.digit === key);
-                    const mapped = idx !== -1;
-                    const isSelected = mapped && idx === activeRuleIndex;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          if (mapped) {
-                            setActiveRuleIndex(idx);
-                          } else {
-                            addRuleForDigit(key);
-                          }
-                        }}
-                        title={mapped ? `Edit Key ${key}: ${dtmfActions[idx]?.label}` : `Map Key ${key}`}
-                        className={`h-10 rounded-xl font-mono text-xs font-semibold border transition-all ${
-                          isSelected
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm ring-2 ring-indigo-500/25'
-                            : mapped
-                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                              : 'bg-slate-50/70 text-slate-500 border-slate-200 hover:bg-white hover:border-indigo-300 hover:text-indigo-600'
-                        }`}
-                      >
-                        {key}
-                      </button>
-                    );
-                  })}
-                </div>
+                <span className="text-[11px] font-medium text-emerald-700 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/70">
+                  Managed by Client Portal
+                </span>
               </div>
-
-              {dtmfActions.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-white border border-dashed border-slate-300 text-xs text-slate-500 text-center">
-                  No keypad rules configured yet. Click any key above or <strong>Add Key</strong>.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {dtmfActions.map((rule, idx) => (
-                      <button
-                        key={`${rule.digit}-${idx}`}
-                        type="button"
-                        onClick={() => setActiveRuleIndex(idx)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
-                          idx === activeRuleIndex
-                            ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        <span className="font-mono font-bold">#{rule.digit}</span>
-                        <span className="truncate max-w-[160px]">{rule.label}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {activeRule && (
-                    <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-4">
-                      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-slate-700">Caller presses</span>
-                          <select
-                            value={activeRule.digit}
-                            onChange={(e) => updateRule(activeRuleIndex, { digit: e.target.value })}
-                            className="px-2.5 py-1 text-xs font-mono font-semibold rounded-lg border border-indigo-200 bg-indigo-50/50 text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                          >
-                            {KEYPAD_KEYS.map((k) => (
-                              <option key={k} value={k}>
-                                Key {k}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeRule(activeRuleIndex)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Delete
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            Action Type
-                          </label>
-                          <select
-                            value={activeRule.actionType}
-                            onChange={(e) => {
-                              const nextType = e.target.value as DtmfActionRule['actionType'];
-                              updateRule(activeRuleIndex, {
-                                actionType: nextType,
-                                fireWebhook: nextType === 'REPEAT' ? false : activeRule.fireWebhook ?? true,
-                              });
-                            }}
-                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                          >
-                            {ACTION_TYPE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            Action Label
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={activeRule.label}
-                            onChange={(e) => updateRule(activeRuleIndex, { label: e.target.value })}
-                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            Action Key (Plug &amp; Play Identifier)
-                          </label>
-                          <input
-                            type="text"
-                            value={activeRule.actionKey || ''}
-                            onChange={(e) => updateRule(activeRuleIndex, { actionKey: e.target.value })}
-                            placeholder="e.g. send_direct_link_email_inapp"
-                            className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            Override Webhook URL (Optional)
-                          </label>
-                          <input
-                            type="url"
-                            value={activeRule.targetUrl || ''}
-                            onChange={(e) => updateRule(activeRuleIndex, { targetUrl: e.target.value })}
-                            placeholder="Uses Default Callback URL if blank"
-                            className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                          Voice Confirmation Spoken Back (supports &#123;&#123;variables&#125;&#125;)
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={activeRule.spokenReply}
-                          onChange={(e) => updateRule(activeRuleIndex, { spokenReply: e.target.value })}
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                          Custom Action Payload JSON (Sent to Portal as actionPayload)
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={payloadDrafts[activeRuleIndex] ?? ''}
-                          onChange={(e) => updatePayloadDraft(activeRuleIndex, e.target.value)}
-                          placeholder='{"channels": ["email", "in_app"]}'
-                          className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                        />
-                        {payloadErrors[activeRuleIndex] && (
-                          <div className="text-[11px] text-rose-600 mt-1">
-                            {payloadErrors[activeRuleIndex]}
-                          </div>
-                        )}
-                      </div>
-
-                      <label className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer pt-1">
-                        <input
-                          type="checkbox"
-                          checked={activeRule.fireWebhook !== false}
-                          disabled={activeRule.actionType === 'REPEAT'}
-                          onChange={(e) =>
-                            updateRule(activeRuleIndex, { fireWebhook: e.target.checked })
-                          }
-                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                        />
-                        <span>Dispatch webhook callback to portal when this key is pressed</span>
-                      </label>
-                    </div>
-                  )}
-                </div>
-              )}
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Keypad rules (e.g., Press 1 for WhatsApp, Press 2 to Escalate) and their business actions
+                are configured in <span className="font-semibold text-slate-800">{portal.name}</span> and
+                sent per-call via <code className="font-mono text-slate-800">dtmf_actions</code>.
+              </p>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-[11px] text-slate-600">
+                When a caller presses a key, Voice Hub plays the portal&apos;s spoken reply and dispatches
+                the pressed digit to <span className="font-semibold text-slate-800">{portal.name}</span>&apos;s
+                Default Callback URL so the portal executes the action.
+              </div>
             </div>
           )}
-
-          {tab === 'security' && (
+                              {tab === 'security' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3">

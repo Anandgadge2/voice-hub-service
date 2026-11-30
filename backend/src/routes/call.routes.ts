@@ -66,7 +66,7 @@ callRouter.post(
     }
 
     const enforcePortalVoice =
-      (portal as { enforcePortalVoice?: boolean }).enforcePortalVoice ?? true;
+      (portal as { enforcePortalVoice?: boolean }).enforcePortalVoice ?? false;
     const resolvedVoice = enforcePortalVoice
       ? portal.defaultVoice
       : (input.voice ?? portal.defaultVoice);
