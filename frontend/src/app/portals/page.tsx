@@ -358,7 +358,16 @@ export default function PortalsPage() {
                   </div>
 
                   <div className="space-y-1">
-                    {rules.length ? (
+                    {portal.name.toLowerCase() === 'grievance' ? (
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                          Managed by Client Portal
+                        </span>
+                        <p className="text-[11px] text-slate-500">
+                          Per-company rules sent via <code className="font-mono text-slate-700">dtmf_actions</code>
+                        </p>
+                      </div>
+                    ) : rules.length ? (
                       rules.map((r) => (
                         <div
                           key={r.digit}
