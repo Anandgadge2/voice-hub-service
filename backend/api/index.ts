@@ -9,6 +9,9 @@ export default function handler(req: IncomingMessage, res: ServerResponse): void
     if (!cachedApp) {
       cachedApp = createApp();
     }
+    if (!req.url) {
+      req.url = '/';
+    }
     cachedApp(req as never, res as never);
   } catch (error: unknown) {
     const message =

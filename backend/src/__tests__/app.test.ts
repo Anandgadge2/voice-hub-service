@@ -176,6 +176,16 @@ describe('Voice Hub Express App', () => {
     resetEnvCache();
   });
 
+  it('GET / returns service metadata', async () => {
+    const res = await axios.get(`${baseUrl}/`);
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({
+      service: 'voice-hub-backend',
+      status: 'ok',
+      health: '/health',
+    });
+  });
+
   it('GET /health returns ok + db connected', async () => {
     const res = await axios.get(`${baseUrl}/health`);
     expect(res.status).toBe(200);

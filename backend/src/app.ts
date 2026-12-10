@@ -80,15 +80,19 @@ export function createApp(): express.Express {
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(requestLogger);
 
-  app.get('/', async (_req, res) => {
-    const settings = await getRuntimeSettings();
-    const firstOrigin = settings.corsOrigins.split(',')[0]?.trim() || env.CORS_ORIGINS;
-    res.status(200).json({
-      service: 'voice-hub-backend',
-      status: 'ok',
-      health: '/health',
-      dashboardUrl: firstOrigin,
-    });
+  app.get('/', async (_req, res, next) => {
+    try {
+      const settings = await getRuntimeSettings();
+      const firstOrigin = settings.corsOrigins.split(',')[0]?.trim() || env.CORS_ORIGINS;
+      res.status(200).json({
+        service: 'voice-hub-backend',
+        status: 'ok',
+        health: '/health',
+        dashboardUrl: firstOrigin,
+      });
+    } catch (error: unknown) {
+      next(error);
+    }
   });
 
   app.get('/health', async (_req, res) => {
